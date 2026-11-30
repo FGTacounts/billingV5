@@ -114,6 +114,14 @@ export const en = {
   "ui.importAnyway": "Import anyway",
   "ui.noRowsInFile": "That file didn't have any rows to import.",
   "ui.sample": "Sample",
+  "ui.sampleLegendSheet": "How to fill",
+  "ui.sampleLegendRequired":
+    "A column headed with * is required for a complete row (its header is red).",
+  "ui.sampleLegendHalfFilled":
+    "Once you start a row, its empty required cells turn red until you fill them.",
+  "ui.sampleLegendUpload":
+    "The upload does not demand the extra marks: leave a column out or a cell blank and the usual default applies.",
+  "ui.sampleLegendExample": "Row 2 is an example. Replace or delete it before uploading.",
   "ui.stockForExistingProducts": "Stock for products you already have",
   "ui.oneRowToImport":
     "1 row to import. For any product already in your catalogue, what should happen to the stock?",
@@ -611,6 +619,13 @@ export const en = {
   "products.sortPriceDesc": "Price (high to low)",
   "products.sortStockAsc": "Stock (low to high)",
   "products.sortLowStock": "Low stock",
+  "products.sortSoldQty": "Most sold (qty)",
+  "products.sortSoldValue": "Highest value sold",
+  "products.soldLoading": "Adding up sales…",
+  "products.range60Days": "Last 60 days",
+  "products.range90Days": "Last 90 days",
+  "products.rangeThisMonth": "This month",
+  "products.columnWithPeriod": "{label} ({period})",
   "products.viewModeList": "List",
   "products.viewModeGallery": "Gallery",
   "products.viewModePhotos": "Photos",
@@ -1276,7 +1291,7 @@ export const en = {
   "reports.tabStock": "Stock",
   "reports.tabPurchases": "Purchases",
   "reports.tabGrv": "GRV",
-  "reports.downloadCsv": "Download CSV",
+  "reports.downloadCsv": "Download Excel",
   "reports.period": "Period",
   "reports.periodSales": "Sales",
   "reports.periodExpense": "Expense",

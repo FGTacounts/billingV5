@@ -459,7 +459,12 @@ export default function OrdersView({ user }: { user: AppUser }) {
         picking: toAed(stageValueFils.picking),
         packed: toAed(stageValueFils.packed),
       } satisfies Record<WarehouseStage, number>,
-      potentialTotal: toAed(Object.values(stageValueFils).reduce((a, b) => a + b, 0)),
+      // New orders (pending) count too: a sale on its way before the
+      // warehouse sees it (owner, 2026-11-30).
+      potentialTotal: toAed(
+        Object.values(stageValueFils).reduce((a, b) => a + b, 0) +
+          orders.filter((o) => o.status === "pending").reduce((sum, o) => sum + toFils(Number(o.total ?? 0)), 0)
+      ),
       warehouseCount: Object.values(stageCounts).reduce((a, b) => a + b, 0),
       all: totalCount,
       thisMonth: monthCount,

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Product } from "@/lib/types/db";
 import { BILLED_STATUSES } from "@/lib/billedStatuses";
+import { billingDateColumn } from "@/lib/billingDate";
 import { t } from "@/lib/i18n";
 
 // Routed through /api/products (service-role) rather than a direct client
@@ -228,10 +229,93 @@ export interface ProductInsight {
 // caller to compute once it also has stock_on_hand. `days` is the Sale/Sold
 // lookback window (§Products: "Adjust View columns need date/time range
 // adjustability, e.g. switch from 90 days to 30 days") — defaults to 90.
+// A sold-items period as instants (both ends included) — see rangeInstants
+// in components/ui/DateRangePicker.
+export interface SoldWindow {
+  from: Date;
+  to: Date;
+}
+
+const PAGE = 1000; // PostgREST's row cap per request
+const IN_BATCH = 200; // ids per .in() — keeps the request URL short
+
+// Ids of billed orders whose billing date (lib/billingDate.ts — never
+// updated_at once RUN-ME-27 is in) falls inside the window. Paged.
+async function billedOrderIds(supabase: SupabaseClient, window: SoldWindow): Promise<string[]> {
+  const col = await billingDateColumn(supabase);
+  const ids: string[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabase
+      .from("orders")
+      .select("id")
+      .in("status", BILLED_STATUSES)
+      .gte(col, window.from.toISOString())
+      .lte(col, window.to.toISOString())
+      .order("id")
+      .range(offset, offset + PAGE - 1);
+    if (error) throw error;
+    for (const o of data ?? []) ids.push(o.id);
+    if (!data || data.length < PAGE) break;
+  }
+  return ids;
+}
+
+// Adds each line's qty and qty × unit_price into the two maps. Reads
+// order_items_safe and never unit_cost/cost (staff get 42501 for those).
+// `productIds` null means every product.
+async function addSoldLines(
+  supabase: SupabaseClient,
+  orderIds: string[],
+  productIds: string[] | null,
+  qtyBy: Map<string, number>,
+  valueBy: Map<string, number>
+): Promise<void> {
+  for (let i = 0; i < orderIds.length; i += IN_BATCH) {
+    const batch = orderIds.slice(i, i + IN_BATCH);
+    for (let offset = 0; ; offset += PAGE) {
+      let q = supabase
+        .from("order_items_safe")
+        .select("id, product_id, ordered_qty, picked_qty, unit_price")
+        .in("order_id", batch);
+      if (productIds) q = q.in("product_id", productIds);
+      const { data, error } = await q.order("id").range(offset, offset + PAGE - 1);
+      if (error) throw error;
+      for (const it of data ?? []) {
+        if (!it.product_id) continue;
+        const qty = Number(it.picked_qty ?? it.ordered_qty ?? 0);
+        qtyBy.set(it.product_id, (qtyBy.get(it.product_id) ?? 0) + qty);
+        valueBy.set(it.product_id, (valueBy.get(it.product_id) ?? 0) + qty * Number(it.unit_price ?? 0));
+      }
+      if (!data || data.length < PAGE) break;
+    }
+  }
+}
+
+export interface SoldTotal {
+  qty: number;
+  value: number;
+}
+
+// Qty and sale value per product across the WHOLE catalogue for billed
+// orders in the window — feeds the "Most sold" / "Highest value sold"
+// sorts. Products that sold nothing are simply absent from the map.
+export async function fetchSoldTotals(
+  supabase: SupabaseClient,
+  window: SoldWindow
+): Promise<Map<string, SoldTotal>> {
+  const orderIds = await billedOrderIds(supabase, window);
+  const qtyBy = new Map<string, number>();
+  const valueBy = new Map<string, number>();
+  await addSoldLines(supabase, orderIds, null, qtyBy, valueBy);
+  const out = new Map<string, SoldTotal>();
+  for (const [id, qty] of qtyBy) out.set(id, { qty, value: valueBy.get(id) ?? 0 });
+  return out;
+}
+
 export async function fetchProductInsights(
   supabase: SupabaseClient,
   productIds: string[],
-  days = 90
+  window: SoldWindow
 ): Promise<Map<string, ProductInsight>> {
   const map = new Map<string, ProductInsight>();
   if (productIds.length === 0) return map;
@@ -248,34 +332,15 @@ export async function fetchProductInsights(
     }
   }
 
-  const windowStart = new Date();
-  windowStart.setDate(windowStart.getDate() - days);
-  const { data: recentOrders } = await supabase
-    .from("orders")
-    .select("id")
-    .in("status", BILLED_STATUSES)
-    .gte("updated_at", windowStart.toISOString());
-  const orderIds = (recentOrders ?? []).map((o) => o.id);
-
+  // Same billed orders and billing date as fetchSoldTotals, so the Sale/Sold
+  // columns agree with the "Most sold" / "Highest value sold" sorts.
+  const orderIds = await billedOrderIds(supabase, window);
   const soldByProduct = new Map<string, number>();
   const revenueByProduct = new Map<string, number>();
-  if (orderIds.length) {
-    const { data: items } = await supabase
-      .from("order_items_safe")
-      .select("product_id, ordered_qty, picked_qty, order_id, unit_price")
-      .in("order_id", orderIds)
-      .in("product_id", productIds);
-    for (const it of items ?? []) {
-      const qty = it.picked_qty ?? it.ordered_qty ?? 0;
-      soldByProduct.set(it.product_id, (soldByProduct.get(it.product_id) ?? 0) + qty);
-      revenueByProduct.set(
-        it.product_id,
-        (revenueByProduct.get(it.product_id) ?? 0) + qty * (it.unit_price ?? 0)
-      );
-    }
-  }
+  await addSoldLines(supabase, orderIds, productIds, soldByProduct, revenueByProduct);
 
   const now = Date.now();
+  const days = Math.max(1, Math.round((window.to.getTime() - window.from.getTime()) / 86400000));
   const months = days / 30;
   for (const id of productIds) {
     const purchase = latestByProduct.get(id);

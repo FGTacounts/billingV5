@@ -1225,7 +1225,7 @@ export default function OrderDetail({
                           className="w-16 px-2 py-1 rounded-inner border border-hairline text-right tabular-nums"
                           // Keyed on the pick so a refused save or another
                           // picker's change shows, rather than what was typed.
-                          key={`${it.id}:${it.picked_qty ?? ""}`}
+                          key={`${it.id}:${it.picked_qty ?? ""}:${it.ordered_qty}`}
                           defaultValue={it.picked_qty ?? it.ordered_qty}
                           onBlur={(e) => {
                             const v = draftNumber(e.target.value);
@@ -1235,7 +1235,13 @@ export default function OrderDetail({
                             }
                             if (v !== (it.picked_qty ?? it.ordered_qty)) {
                               tap();
-                              changeQty(it, v);
+                              // A manager's typed quantity changes the line
+                              // itself, not the pick: it must not tick the
+                              // line, and unticking must not bring the old
+                              // quantity back (owner, 2026-11-30;
+                              // RUN-ME-54). The warehouse's box is a short pick.
+                              if (isManager) saveItemField(it.id, { orderedQty: v });
+                              else changeQty(it, v);
                             }
                           }}
                         />

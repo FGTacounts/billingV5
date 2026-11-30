@@ -13,6 +13,7 @@ import type { AppUser } from "@/lib/types/db";
 import { fetchPurchases, type PurchaseRow } from "@/lib/queries/purchases";
 import { formatAed } from "@/lib/money";
 import { t } from "@/lib/i18n";
+import { downloadTableXlsx } from "@/lib/spreadsheet";
 import { SkeletonList } from "@/components/ui/Empty";
 import { Pill } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -31,19 +32,10 @@ import {
 // §Next Updates Reports: "ability to download each of the reports" — a
 // plain client-side CSV export of whatever's on screen, no server round
 // trip needed since the report data is already loaded into the browser.
+// Saved as .xlsx since 2026-11-30 (owner: "Make all the exported orders xlsx
+// and not csv").
 function downloadCsv(filename: string, head: string[], rows: (string | number)[][]) {
-  const escape = (v: string | number) => {
-    const s = String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const csv = [head, ...rows].map((r) => r.map(escape).join(",")).join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  void downloadTableXlsx(filename, head, rows);
 }
 
 // The reports a period applies to (2026-11-28). Aging, statements and the
@@ -204,7 +196,7 @@ function CustomerAgingTab() {
   if (!rows) return <SkeletonList rows={5} />;
   return (
     <Table
-      filename="customer-aging.csv"
+      filename="customer-aging.xlsx"
       head={[t("reports.customer"), t("reports.totalDue"), ...AGING_BUCKETS.map((b) => b.label)]}
       rows={rows.map((r) => [
         r.name,
@@ -244,7 +236,7 @@ function StatementSummaryTab() {
   if (!rows) return <SkeletonList rows={5} />;
   return (
     <Table
-      filename="statement-summary.csv"
+      filename="statement-summary.xlsx"
       head={[t("reports.customer"), t("reports.code"), t("reports.district"), t("reports.totalInvoiced"), t("reports.balanceDue")]}
       rows={rows.map((r) => [r.name, r.code, r.district, formatAed(r.total), formatAed(r.balance)])}
     />
@@ -262,7 +254,7 @@ function SalesTab({ range }: { range: SaleRange }) {
   const isMtd = label === REPORT_RANGE_PRESETS[0].label;
   return (
     <Table
-      filename={`sales-leaderboard${rangeSuffix(range)}.csv`}
+      filename={`sales-leaderboard${rangeSuffix(range)}.xlsx`}
       head={[t("nav.role.salesman"), isMtd ? t("reports.monthToDateSales") : t("reports.salesInPeriod", { range: label })]}
       rows={rows.map((r) => [r.name, formatAed(r.total)])}
     />
@@ -295,7 +287,7 @@ function BalanceSheetTab({ range }: { range: SaleRange }) {
           className="flex items-center gap-1.5"
           onClick={() =>
             downloadCsv(
-              `balance-sheet${rangeSuffix(range)}.csv`,
+              `balance-sheet${rangeSuffix(range)}.xlsx`,
               [t("reports.metric"), t("reports.value")],
               [
                 [t("reports.period"), t("ui.dateRange", { from: range.from, to: range.to })],
@@ -330,7 +322,7 @@ function StockTab() {
   if (!rows) return <SkeletonList rows={5} />;
   return (
     <Table
-      filename="stock-snapshot.csv"
+      filename="stock-snapshot.xlsx"
       head={[t("reports.sku"), t("sales.name"), t("reports.stockOnHand"), t("reports.price"), t("reports.value")]}
       rows={rows.map((r) => [r.sku, r.name, r.stockOnHand, formatAed(r.price), formatAed(r.value)])}
     />
@@ -346,7 +338,7 @@ function PurchasesTab({ range }: { range: SaleRange }) {
   if (!rows) return <SkeletonList rows={5} />;
   return (
     <Table
-      filename={`purchases${rangeSuffix(range)}.csv`}
+      filename={`purchases${rangeSuffix(range)}.xlsx`}
       head={[t("reports.date"), t("reports.sku"), t("sales.name"), t("reports.qty"), t("reports.totalCost")]}
       rows={rows.map((r) => [
         new Date(r.grn_date).toLocaleDateString(),
@@ -525,7 +517,7 @@ function GrvTab({ user, range }: { user: AppUser; range: SaleRange }) {
           className="flex items-center gap-1.5"
           onClick={() =>
             downloadCsv(
-              `grv${rangeSuffix(range)}.csv`,
+              `grv${rangeSuffix(range)}.xlsx`,
               [t("reports.customer"), t("reports.date"), t("reports.status"), t("reports.grvCredit")],
               rows.map((g) => [
                 g.customer?.name ?? t("common.notSet"),
@@ -574,7 +566,7 @@ function GrvTab({ user, range }: { user: AppUser; range: SaleRange }) {
             className="flex items-center gap-1.5"
             onClick={() =>
               downloadCsv(
-                `grv-products${rangeSuffix(range)}.csv`,
+                `grv-products${rangeSuffix(range)}.xlsx`,
                 [t("reports.sku"), t("reports.product"), t("reports.grvQtyReturned"), t("reports.grvReturns"), t("reports.grvValue")],
                 products.map((p) => [p.sku, p.name, String(p.qty), String(p.returns), p.value.toFixed(2)])
               )

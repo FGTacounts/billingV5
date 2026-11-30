@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "@/lib/i18n";
 import { localDateKey } from "@/lib/queries/dashboard";
 
@@ -86,6 +86,21 @@ export function DateRangePicker({
   const [open, setOpen] = useState(false);
   const [draftFrom, setDraftFrom] = useState(range.from);
   const [draftTo, setDraftTo] = useState(range.to);
+  // The panel opens toward whichever side has room. It used to always hang
+  // off the button's end, so a button near the sidebar (Reports' Period)
+  // pushed half the panel under the sidebar.
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const [alignStart, setAlignStart] = useState(false);
+  function toggle() {
+    const el = anchorRef.current;
+    if (el && !open) {
+      const r = el.getBoundingClientRect();
+      const rtl = getComputedStyle(el).direction === "rtl";
+      const roomAfterStart = rtl ? r.right : window.innerWidth - r.left;
+      setAlignStart(roomAfterStart >= 288 + 16);
+    }
+    setOpen((v) => !v);
+  }
 
   useEffect(() => {
     setDraftFrom(range.from);
@@ -93,9 +108,9 @@ export function DateRangePicker({
   }, [range.from, range.to]);
 
   return (
-    <div className="relative">
+    <div className="relative" ref={anchorRef}>
       <button
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggle}
         className="flex items-center gap-1.5 px-2.5 py-1 rounded-card border border-hairline text-caption font-semibold text-secondary"
       >
         {rangeLabel(range, presets)}
@@ -103,7 +118,7 @@ export function DateRangePicker({
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute end-0 mt-2 w-72 glass rounded-card shadow-floating z-50 p-3">
+          <div className={`absolute ${alignStart ? "start-0" : "end-0"} mt-2 w-72 glass rounded-card shadow-floating z-50 p-3`}>
             <div className="grid grid-cols-2 gap-1.5 mb-3">
               {presets.map((p) => (
                 <button

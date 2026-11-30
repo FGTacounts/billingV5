@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n";
+
 // SheetJS is loaded only when a file is actually picked. Imported at the top
 // it rode along with every page that has an Import button — Dashboard (via the
 // new-order sheet), Orders, Products, Customers, Expense, Settings — and made
@@ -39,18 +41,110 @@ function normalizeHeader(raw: string): string {
     // "code*", matched nothing, and was refused for missing its required
     // fields — the one file that should always import.
     .replace(/\s*\*+$/, "")
+    // …or "(required)", the other way people write it.
+    .replace(/\s*\(required\)$/i, "")
+    .replace(/\s*\*+$/, "")
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
 }
 
 // Client-side "download sample sheet" (§Products/§Customers: "give them an
-// option to download sample data sheet") — a plain CSV with the header row
-// (marking required columns) and one filled-in example row.
-export function downloadSampleCsv(filename: string, headers: { key: string; required?: boolean }[], example: Record<string, string | number>) {
-  const headerRow = headers.map((h) => (h.required ? `${h.key}*` : h.key)).join(",");
-  const exampleRow = headers.map((h) => csvEscape(String(example[h.key] ?? ""))).join(",");
-  const csv = `${headerRow}\n${exampleRow}\n`;
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+// option to download sample data sheet"), an .xlsx since 2026-11-30 (owner:
+// "Make the sample export sheet, have every data. Mark the required data
+// points as required if a data has already been half entered"). Every column
+// its importer reads, required ones headed "NAME *" on a red header, and one
+// filled-in example row. Conditional formatting turns an empty required cell
+// red as soon as anything else in its row is filled, so a half-entered row
+// shows what it still needs. Only the sheet marks them: the importer's rules
+// are unchanged and the " *" is stripped on upload (normalizeHeader). The
+// legend sits on a second sheet, so the first one, which an upload reads,
+// stays header row + data. A filename passed as .csv is saved as .xlsx.
+export async function downloadSampleCsv(
+  filename: string,
+  headers: { key: string; required?: boolean }[],
+  example: Record<string, string | number>
+) {
+  const { default: ExcelJS } = await import("exceljs");
+  const wb = new ExcelJS.Workbook();
+  const sheet = wb.addWorksheet("Data");
+  const headerRow = sheet.addRow(headers.map((h) => (h.required ? `${h.key} *` : h.key)));
+  sheet.addRow(headers.map((h) => example[h.key] ?? ""));
+  headerRow.font = { bold: true };
+  headers.forEach((h, i) => {
+    headerRow.getCell(i + 1).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: h.required ? "FFFFC7CE" : "FFEFEFEF" },
+    };
+    sheet.getColumn(i + 1).width = Math.max(12, h.key.length + 4);
+  });
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
+
+  const last = colLetter(headers.length);
+  headers.forEach((h, i) => {
+    if (!h.required) return;
+    const col = colLetter(i + 1);
+    sheet.addConditionalFormatting({
+      ref: `${col}2:${col}2000`,
+      rules: [
+        {
+          type: "expression",
+          priority: 1,
+          formulae: [`AND(COUNTA($A2:$${last}2)>0,LEN(TRIM(${col}2))=0)`],
+          style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: "FFFF9999" } } },
+        },
+      ],
+    });
+  });
+
+  const legend = wb.addWorksheet(t("ui.sampleLegendSheet"));
+  legend.getColumn(1).width = 100;
+  for (const line of [
+    t("ui.sampleLegendRequired"),
+    t("ui.sampleLegendHalfFilled"),
+    t("ui.sampleLegendUpload"),
+    t("ui.sampleLegendExample"),
+  ]) {
+    legend.addRow([line]);
+  }
+
+  const buffer = await wb.xlsx.writeBuffer();
+  saveBlob(new Blob([buffer], { type: XLSX_MIME }), toXlsxName(filename));
+}
+
+// A table already on screen saved as .xlsx (2026-11-30, owner: "Make all the
+// exported orders xlsx and not csv"). Numbers stay numbers, so it sums.
+export async function downloadTableXlsx(filename: string, head: string[], rows: (string | number)[][]) {
+  const { default: ExcelJS } = await import("exceljs");
+  const wb = new ExcelJS.Workbook();
+  const sheet = wb.addWorksheet("Sheet1");
+  sheet.addRow(head).font = { bold: true };
+  for (const r of rows) sheet.addRow(r);
+  head.forEach((label, i) => {
+    sheet.getColumn(i + 1).width = Math.max(10, Math.min(40, label.length + 4));
+  });
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
+  const buffer = await wb.xlsx.writeBuffer();
+  saveBlob(new Blob([buffer], { type: XLSX_MIME }), toXlsxName(filename));
+}
+
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+function toXlsxName(filename: string): string {
+  return /\.(csv|xlsx?)$/i.test(filename) ? filename.replace(/\.(csv|xlsx?)$/i, ".xlsx") : `${filename}.xlsx`;
+}
+
+function colLetter(n: number): string {
+  let s = "";
+  while (n > 0) {
+    const m = (n - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -59,8 +153,4 @@ export function downloadSampleCsv(filename: string, headers: { key: string; requ
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-}
-
-function csvEscape(value: string): string {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }

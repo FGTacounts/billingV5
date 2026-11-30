@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { List, Search, Plus, Minus, Package, GalleryHorizontal, Images, Pencil, SlidersHorizontal, Folder, ChevronLeft } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { fetchProducts, createProduct, updateProduct, fetchProductInsights, fetchLastSoldPrice, resolveProductFigures, linkStock, unlinkStock, fetchCombo, addComboPart, removeComboPart, setComboPartQty, comboSets, type ComboPart, type ProductInsight, type LastSoldPrice, type StockGroupMember } from "@/lib/queries/products";
+import { fetchProducts, createProduct, updateProduct, fetchProductInsights, fetchSoldTotals, fetchLastSoldPrice, resolveProductFigures, linkStock, unlinkStock, fetchCombo, addComboPart, removeComboPart, setComboPartQty, comboSets, type ComboPart, type ProductInsight, type SoldTotal, type LastSoldPrice, type StockGroupMember } from "@/lib/queries/products";
 import type { Product } from "@/lib/types/db";
 import { formatAed } from "@/lib/money";
 import { EmptyState, SkeletonList } from "@/components/ui/Empty";
@@ -30,14 +30,19 @@ import SegmentedControl from "@/components/ui/SegmentedControl";
 import { PRODUCT_SAMPLE_EXAMPLE, PRODUCT_SAMPLE_HEADERS } from "@/lib/importSamples";
 import { hasCost } from "@/lib/articleCost";
 import { friendlyError } from "@/lib/errors";
+import { DateRangePicker, presetToRange, rangeInstants, rangeLabel, type RangePreset, type SaleRange } from "@/components/ui/DateRangePicker";
 
-type SortKey = "none" | "sku" | "price_asc" | "price_desc" | "stock_asc" | "lowStock";
+type SortKey = "none" | "sku" | "price_asc" | "price_desc" | "stock_asc" | "lowStock" | "soldQty" | "soldValue";
+// Sorts that need sold totals for the whole catalogue (fetchSoldTotals).
+const SOLD_SORTS: SortKey[] = ["soldQty", "soldValue"];
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "sku", label: t("products.sortSku") },
   { key: "price_asc", label: t("products.sortPriceAsc") },
   { key: "price_desc", label: t("products.sortPriceDesc") },
   { key: "stock_asc", label: t("products.sortStockAsc") },
   { key: "lowStock", label: t("products.sortLowStock") },
+  { key: "soldQty", label: t("products.sortSoldQty") },
+  { key: "soldValue", label: t("products.sortSoldValue") },
 ];
 
 type ViewMode = "list" | "gallery" | "photos";
@@ -108,13 +113,23 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   gp: t("products.gp"),
 };
 
-const INSIGHT_DAY_OPTIONS = [30, 60, 90] as const;
+// The sold-items period (owner 2026-11-30: "sort option for sold items,
+// value sold … time period and date period"). Shared by the Sale/Sold
+// columns and the two sold sorts so they always show the same numbers.
+// -1 / -3 are DateRangePicker's Month-to-date / Last-month sentinels.
+const SOLD_RANGE_PRESETS: RangePreset[] = [
+  { label: t("ui.range30Days"), days: 30 },
+  { label: t("products.range60Days"), days: 60 },
+  { label: t("products.range90Days"), days: 90 },
+  { label: t("products.rangeThisMonth"), days: -1 },
+  { label: t("ui.rangeLastMonth"), days: -3 },
+];
 
-// Sale/Sold column headers carry the active lookback window (§Products:
+// Sale/Sold column headers carry the active period (§Products:
 // "Adjust View columns need date/time range adjustability").
-function columnLabel(col: ColumnKey, days: number): string {
+function columnLabel(col: ColumnKey, range: SaleRange): string {
   if (col === "sale" || col === "sold")
-    return t("products.columnWithWindow", { label: COLUMN_LABELS[col], days });
+    return t("products.columnWithPeriod", { label: COLUMN_LABELS[col], period: rangeLabel(range, SOLD_RANGE_PRESETS) });
   return COLUMN_LABELS[col];
 }
 const PRODUCT_VIEWS: { key: string; label: string; columns: ColumnKey[] }[] = [
@@ -143,8 +158,8 @@ function AdjustViewPopover({
   onToggleColumn,
   onSaveCustom,
   onDeleteCustom,
-  insightDays,
-  onChangeInsightDays,
+  insightRange,
+  onChangeInsightRange,
 }: {
   activeColumns: ColumnKey[];
   activeViewKey: string | undefined;
@@ -153,8 +168,8 @@ function AdjustViewPopover({
   onToggleColumn: (col: ColumnKey) => void;
   onSaveCustom: (name: string) => void;
   onDeleteCustom: (key: string) => void;
-  insightDays: number;
-  onChangeInsightDays: (days: number) => void;
+  insightRange: SaleRange;
+  onChangeInsightRange: (range: SaleRange) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [namingPreset, setNamingPreset] = useState(false);
@@ -234,26 +249,14 @@ function AdjustViewPopover({
                   checked={activeColumns.includes(col)}
                   onChange={() => onToggleColumn(col)}
                 />
-                {columnLabel(col, insightDays)}
+                {columnLabel(col, insightRange)}
               </label>
             ))}
 
             {(activeColumns.includes("sale") || activeColumns.includes("sold")) && (
               <div className="pt-2 mt-1 border-t border-hairline">
                 <div className="text-caption text-secondary font-semibold mb-1.5">{t("products.saleSoldWindow")}</div>
-                <div className="flex gap-1.5">
-                  {INSIGHT_DAY_OPTIONS.map((d) => (
-                    <button
-                      key={d}
-                      onClick={() => onChangeInsightDays(d)}
-                      className={`flex-1 px-2 py-1 rounded-inner text-caption font-medium border ${
-                        insightDays === d ? "bg-accent text-white border-accent" : "border-hairline text-secondary"
-                      }`}
-                    >
-                      {t("products.daysShort", { days: d })}
-                    </button>
-                  ))}
-                </div>
+                <DateRangePicker range={insightRange} onChange={onChangeInsightRange} presets={SOLD_RANGE_PRESETS} />
               </div>
             )}
 
@@ -301,7 +304,14 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
   const [viewing, setViewing] = useState<Product | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [insights, setInsights] = useState<Map<string, ProductInsight>>(new Map());
-  const [insightDays, setInsightDays] = useState(90);
+  const [insightRange, setInsightRange] = useState<SaleRange>(() => presetToRange(90));
+  // Whole-catalogue sold totals for the sold sorts, cached per period
+  // ("from|to") so flipping between the two sorts or back to a period
+  // already seen costs no second fetch.
+  const [soldTotals, setSoldTotals] = useState<Map<string, Map<string, SoldTotal>>>(new Map());
+  const [soldLoading, setSoldLoading] = useState(false);
+  const soldKey = `${insightRange.from}|${insightRange.to}`;
+  const currentSold = soldTotals.get(soldKey);
   const [sortKey, setSortKey] = useState<SortKey>("none");
   const { preferences, update: updatePrefs } = usePreferences();
   const pinnedSorts = preferences.pinnedProductSort ?? [];
@@ -369,8 +379,37 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
     if (sortKey === "stock_asc") {
       return [...base].sort((a, b) => (a.stock_on_hand ?? Infinity) - (b.stock_on_hand ?? Infinity));
     }
+    if (SOLD_SORTS.includes(sortKey) && currentSold) {
+      // Highest first; nothing sold in the period goes to the bottom.
+      const pick = (id: string) => {
+        const tot = currentSold.get(id);
+        if (!tot) return -Infinity;
+        return sortKey === "soldQty" ? tot.qty : tot.value;
+      };
+      return [...base].sort((a, b) => pick(b.id) - pick(a.id) || a.sku.localeCompare(b.sku));
+    }
     return base;
-  }, [products, sortKey, search]);
+  }, [products, sortKey, search, currentSold]);
+
+  // Fetch sold totals only while a sold sort is on, once per period.
+  useEffect(() => {
+    if (!isManager || !SOLD_SORTS.includes(sortKey) || currentSold) return;
+    let cancelled = false;
+    setSoldLoading(true);
+    fetchSoldTotals(supabaseBrowser(), rangeInstants(insightRange))
+      .then((map) => {
+        if (!cancelled) setSoldTotals((prev) => new Map(prev).set(soldKey, map));
+      })
+      .catch((e) => {
+        if (!cancelled) toast.error(friendlyError(e));
+      })
+      .finally(() => {
+        if (!cancelled) setSoldLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isManager, sortKey, soldKey, currentSold, insightRange]);
 
   // 1,300+ rows rendered at once is what made scrolling stick — and on this
   // page every row also fires a photo request. Fifty at a time by default.
@@ -414,16 +453,16 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
     // full catalogue; paging means the request is always small enough to run.
     const missingIds = pagedProducts.filter((p) => !insights.has(p.id)).map((p) => p.id);
     if (missingIds.length === 0) return;
-    fetchProductInsights(supabaseBrowser(), missingIds, insightDays).then((map) => {
+    fetchProductInsights(supabaseBrowser(), missingIds, rangeInstants(insightRange)).then((map) => {
       setInsights((prev) => new Map([...prev, ...map]));
     });
-  }, [isManager, activeColumns, pagedProducts, insights, insightDays]);
+  }, [isManager, activeColumns, pagedProducts, insights, insightRange]);
 
   // Cached insight values are specific to the lookback window they were
   // fetched with — switching 30d/60d/90d invalidates the whole cache so the
   // effect above refetches everything currently on screen.
-  function changeInsightDays(days: number) {
-    setInsightDays(days);
+  function changeInsightRange(range: SaleRange) {
+    setInsightRange(range);
     setInsights(new Map());
   }
 
@@ -438,7 +477,7 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
     }
     setExpandedId(p.id);
     if (isManager && !insights.has(p.id)) {
-      const map = await fetchProductInsights(supabaseBrowser(), [p.id], insightDays);
+      const map = await fetchProductInsights(supabaseBrowser(), [p.id], rangeInstants(insightRange));
       setInsights((prev) => new Map([...prev, ...map]));
     }
   }
@@ -449,7 +488,7 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
   async function openDetail(p: Product) {
     setViewing(p);
     if (isManager && !insights.has(p.id)) {
-      const map = await fetchProductInsights(supabaseBrowser(), [p.id], insightDays);
+      const map = await fetchProductInsights(supabaseBrowser(), [p.id], rangeInstants(insightRange));
       setInsights((prev) => new Map([...prev, ...map]));
     }
   }
@@ -527,13 +566,19 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
             }
           />
         )}
+        {isManager && SOLD_SORTS.includes(sortKey) && (
+          <div className="flex items-center gap-1.5">
+            <DateRangePicker range={insightRange} onChange={changeInsightRange} presets={SOLD_RANGE_PRESETS} />
+            {soldLoading && <span className="text-caption text-secondary">{t("products.soldLoading")}</span>}
+          </div>
+        )}
         {isManager && (
           <AdjustViewPopover
             activeColumns={activeColumns}
             activeViewKey={preferences.productColumns ? undefined : activeView.key}
             customViews={customViews}
-            insightDays={insightDays}
-            onChangeInsightDays={changeInsightDays}
+            insightRange={insightRange}
+            onChangeInsightRange={changeInsightRange}
             onSelectView={(v) => updatePrefs({ productView: v.key, productColumns: v.columns })}
             onToggleColumn={(col) =>
               updatePrefs({
@@ -653,7 +698,7 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
                   </div>
                 )}
                 {isManager && (
-                  <ExtraFieldsLine product={p} columns={activeColumns} insight={insights.get(p.id)} insightDays={insightDays} />
+                  <ExtraFieldsLine product={p} columns={activeColumns} insight={insights.get(p.id)} insightRange={insightRange} />
                 )}
               </div>
             </button>
@@ -694,7 +739,7 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
                 {isManager &&
                   activeColumns.map((col) => (
                     <th key={col} className="px-4 py-3 font-medium text-right tabular-nums whitespace-nowrap">
-                      {columnLabel(col, insightDays)}
+                      {columnLabel(col, insightRange)}
                     </th>
                   ))}
                 {isManager && <th className="px-4 py-3 font-medium text-right" aria-label={t("common.edit")} />}
@@ -1055,7 +1100,7 @@ function ProductEditor({
       })
       .catch(() => {});
     if (product) {
-      fetchProductInsights(supabase, [product.id]).then((m) => setInsight(m.get(product.id) ?? null));
+      fetchProductInsights(supabase, [product.id], rangeInstants(presetToRange(90))).then((m) => setInsight(m.get(product.id) ?? null));
       if (product.stock_group_id) {
         fetchProducts(supabase, { stockGroupId: product.stock_group_id, activeOnly: false })
           .then((group) => setMembers(group.filter((p) => p.id !== product.id)))
@@ -1813,12 +1858,12 @@ function ExtraFieldsLine({
   product,
   columns,
   insight,
-  insightDays,
+  insightRange,
 }: {
   product: Product;
   columns: ColumnKey[];
   insight?: ProductInsight;
-  insightDays: number;
+  insightRange: SaleRange;
 }) {
   const shown = columns.filter((c) => c !== "stock_on_hand");
   if (shown.length === 0) return null;
@@ -1827,7 +1872,7 @@ function ExtraFieldsLine({
       {shown
         .map((c) =>
           t("products.columnLabelValue", {
-            label: columnLabel(c, insightDays),
+            label: columnLabel(c, insightRange),
             value: renderProductColumn(product, c, insight),
           })
         )

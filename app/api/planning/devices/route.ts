@@ -31,6 +31,7 @@ interface DeviceRow {
   last_latitude: number | null;
   last_longitude: number | null;
   last_accuracy_m: number | null;
+  location_access?: string | null;
   users?: { full_name: string | null; role: string | null } | { full_name: string | null; role: string | null }[] | null;
 }
 
@@ -46,20 +47,23 @@ export async function GET() {
   if (user.role !== "admin") return NextResponse.json({ error: t("planning.devicesAdminOnly") }, { status: 403 });
 
   // A handful of devices — one read, no paging needed. Newest first.
-  const { data, error } = await supabaseCaller()
-    .from("tracked_devices")
-    .select(
-      "device_id, user_id, platform, model, device_name, app_version, last_seen_at, last_fix_at, last_latitude, last_longitude, last_accuracy_m, users(full_name, role)"
-    )
-    .order("last_seen_at", { ascending: false })
-    .limit(500);
+  // location_access arrives with RUN-ME-51; until it is run, the same read
+  // without it.
+  const columns =
+    "device_id, user_id, platform, model, device_name, app_version, last_seen_at, last_fix_at, last_latitude, last_longitude, last_accuracy_m, users(full_name, role)";
+  const read = (select: string) =>
+    supabaseCaller().from("tracked_devices").select(select).order("last_seen_at", { ascending: false }).limit(500);
+  let { data, error } = await read(`${columns}, location_access`);
+  if (error && (error.code === "42703" || /location_access/i.test(error.message ?? ""))) {
+    ({ data, error } = await read(columns));
+  }
 
   if (error) {
     if (isMissingTable(error)) return NextResponse.json({ available: false, devices: [] });
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  const devices = ((data ?? []) as DeviceRow[]).map((d) => {
+  const devices = ((data ?? []) as unknown as DeviceRow[]).map((d) => {
     const person = Array.isArray(d.users) ? d.users[0] : d.users;
     return {
       deviceId: d.device_id,
@@ -75,6 +79,7 @@ export async function GET() {
       lat: d.last_latitude,
       lon: d.last_longitude,
       acc: d.last_accuracy_m,
+      locationAccess: d.location_access ?? null,
     };
   });
   return NextResponse.json({ available: true, devices });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Smartphone, Tablet, Laptop, MapPin, Route, Trash2, X } from "lucide-react";
+import { Smartphone, Tablet, Laptop, MapPin, MapPinOff, Route, Trash2, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
 import { Card } from "@/components/ui/Card";
@@ -52,6 +52,18 @@ interface Device {
   lat: number | null;
   lon: number | null;
   acc: number | null;
+  /** RUN-ME-51: the device's location permission, null if not reported. */
+  locationAccess: string | null;
+}
+
+/** Why this device stops recording, or null when it records in the background. */
+function accessWarning(access: string | null): string | null {
+  if (!access) return null;
+  if (access.startsWith("denied") || access.startsWith("restricted")) return t("planning.devicesAccessOff");
+  if (access.startsWith("when_in_use")) return t("planning.devicesAccessWhileUsing");
+  if (access.startsWith("not_determined")) return t("planning.devicesAccessNotAsked");
+  if (access.endsWith("+reduced")) return t("planning.devicesAccessReduced");
+  return null;
 }
 
 const BAND_LABEL: Record<string, string> = {
@@ -523,6 +535,12 @@ export default function DeviceTracking() {
                     <Trash2 size={16} aria-hidden />
                   </button>
                   </div>
+                  {accessWarning(d.locationAccess) && (
+                    <p className="flex items-start gap-1.5 px-2 pb-2.5 text-caption text-[--status-warning]">
+                      <MapPinOff size={12} className="mt-0.5 shrink-0" aria-hidden />
+                      {accessWarning(d.locationAccess)}
+                    </p>
+                  )}
                   {confirming && (
                     <div className="flex items-center justify-end gap-2 flex-wrap px-2 pb-2.5" role="group">
                       <p className="text-caption text-secondary flex-1 min-w-[12rem]">{t("planning.devicesRemoveAsk")}</p>

@@ -102,7 +102,7 @@ stable
 security invoker
 set search_path = public
 as $$
-  select 5, 24;
+  select 0, 24;  -- all day since RUN-ME-51 (2026-11-30)
 $$;
 
 revoke all on function public.location_tracking_hours() from public, anon;

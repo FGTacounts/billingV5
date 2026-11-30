@@ -6333,3 +6333,53 @@ iOS/Mac commit below). Owner: "remove devices in the devices viewer."
   authenticated (RUN-ME-50). Insert/update stay revoked; anon has nothing.
   Until RUN-ME-50 is run the delete is refused (42501) and both clients
   say so and put the row back.
+
+2026-11-30 — Device locations: all day, and in the background (RUN-ME-51).
+Owner: "the location only tracks if the app is open, make it background
+location detection. where the location is getting tracked. Like find my,
+but we see their path. And change the timing to always instead of 5am to
+12pm."
+- **Why it stopped when the app was closed.** iOS paused the GPS whenever
+  the device stood still (`pausesLocationUpdatesAutomatically = true`),
+  and only the significant-change service could start it again. That
+  service needs location set to "Always". A device on "While Using" was
+  never woken, so its route ended at the first long stop after the app
+  went to the back. A background relaunch also recorded nothing when the
+  saved sign-in was over 7 days old, because the app waits for the server
+  before it opens.
+- **What changed in the app (RouteTracker.swift):**
+  - "Always": iOS may still pause the GPS when the device stops (battery).
+    A 150 m fence is left where it stopped, and leaving it wakes the app,
+    even when it was closed, as the significant-change service does
+    already. The fence usually fires sooner.
+  - "While Using": the GPS is never allowed to pause, and on iOS 17+ a
+    `CLBackgroundActivitySession` keeps the app running behind the lock
+    screen. This costs more battery. It still stops if the app is swiped
+    away or iOS ends it. Nothing in iOS gets around that without "Always".
+  - The last signed-in user id is kept (UserDefaults), so a background
+    relaunch carries on recording. Points are stamped with the session's
+    user by the database anyway. Sign-out clears it, called explicitly
+    from handleSignedOut.
+  - The permission text (Info.plist) now says: all day while signed in,
+    seen by an admin under Planning → Devices. It used to say working
+    hours and salesmen only, which stopped being true on 2026-11-27.
+- **All day** = `location_tracking_hours()` → 0, 24 (RUN-ME-51; RUN-ME-46
+  and 48 changed to match, so a re-run does not bring back 5 am). The
+  app's fallback is 0, 24 too. Still only while somebody is signed in.
+  Storage roughly doubles over the 5 am to midnight estimate only for
+  devices that actually move at night.
+- **Which devices need "Always":** each batch and check-in now sends the
+  permission (`always`, `when_in_use`, `denied`, `restricted`,
+  `not_determined`, plus `+reduced` when Precise Location is off, which
+  drops every point at the 200 m accuracy limit). It is stored as
+  `tracked_devices.location_access` and shown on Planning → Devices, web
+  and app, as one warning line under the device saying what to change in
+  Settings on that device. This is the one addition beyond the request: without
+  it an admin cannot tell why a device's route has holes. Older builds
+  send nothing and the last value is kept. Until RUN-ME-51 is run, both
+  clients read the list without the column.
+- "App last open" became "Last heard from": background batches update
+  last_seen_at too, so the old label was no longer true.
+- Not done: the iPads' cellular question (2026-11-27) is still open. iOS
+  always shows its location indicator while this records in the
+  background. That is by design (rule 10) and cannot be hidden.

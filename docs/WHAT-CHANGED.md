@@ -1,5 +1,27 @@
 # What changed, and what you need to do
 
+## 2026-11-30 — Device locations all day, also when the app is closed
+
+**Run `scratchpad/RUN-ME-51-location-all-day.sql`** (Supabase → SQL
+Editor; check the address bar says isdeheipdfmwzmmnnidr). Every row of the
+last result should say OK. Then deploy the web app and put the new app
+build on every device. The background recording lives in the app, so the
+old build keeps stopping when it is closed.
+
+- Recording is now **all day** while someone is signed in, no longer 5 am
+  to midnight. It stops on sign-out.
+- It carries on with the app closed or the phone locked, **if location is
+  set to "Always"** on that device: Settings → FGT Billing → Location →
+  Always (and Precise Location on). On "While Using" it keeps going in the
+  background until the app is swiped away, and uses more battery.
+- Planning → Devices now says under each device when its setting stops
+  the route ("Location is 'While Using' …") and what to change. A device
+  shows this after it has the new build and has reported in once.
+- The "App last open" column is now **Last heard from**, because devices
+  report in from the background too.
+- iOS shows its blue location arrow/indicator while it records in the
+  background. That cannot be hidden.
+
 ## 2026-11-30 — Remove a device from Planning → Devices
 
 **Run `scratchpad/RUN-ME-50-remove-devices.sql`** (Supabase → SQL Editor;

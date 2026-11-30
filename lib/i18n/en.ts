@@ -1799,13 +1799,21 @@ export const en = {
   // Where every device is and has been (RUN-ME-46/48). Admins only.
   "planning.devicesTitle": "Devices",
   "planning.devicesHint":
-    "Every iPhone, iPad and Mac with the app, recorded from 5 am to midnight while someone is signed in. Only admins see this.",
+    "Every iPhone, iPad and Mac with the app, recorded all day while someone is signed in, also when the app is closed. Only admins see this.",
   "planning.devicesNone": "No device has reported in yet. Devices appear here once someone opens the new app build on them.",
   "planning.devicesMapAriaLabel": "Map of where {n} devices last were. The same devices are listed below.",
   "planning.devicesColPerson": "Person",
   "planning.devicesColDevice": "Device",
   "planning.devicesColLastPlace": "Last position",
-  "planning.devicesColLastSeen": "App last open",
+  "planning.devicesColLastSeen": "Last heard from",
+  // The device's location permission when it stops the route (RUN-ME-51).
+  "planning.devicesAccessOff":
+    "Location is off for the app: nothing is recorded. On that device: Settings → FGT Billing → Location → Always.",
+  "planning.devicesAccessWhileUsing":
+    "Location is “While Using”: recording stops when the app is closed. On that device: Settings → FGT Billing → Location → Always.",
+  "planning.devicesAccessNotAsked": "Location hasn't been allowed yet. Open the app on that device and allow it.",
+  "planning.devicesAccessReduced":
+    "Precise Location is off: positions are too rough to record. On that device: Settings → FGT Billing → Location → Precise Location.",
   "planning.devicesNoPosition": "No position yet",
   "planning.devicesUnknownPerson": "Nobody signed in",
   "planning.devicesShowDay": "Show {name}'s day",
@@ -1824,7 +1832,7 @@ export const en = {
   "planning.drivenDate": "Date",
   "planning.drivenNothing": "Nothing was recorded on this device on {date}.",
   "planning.drivenNothingHint":
-    "The device records from 5 am to midnight, while someone is signed in and location is allowed.",
+    "The device records all day while someone is signed in and location is set to Always.",
   "planning.drivenSummary": "{distance} · {from} – {to} · {points} points",
   "planning.drivenFinish": "Last point",
   "planning.drivenFinishLabel": "Last point: {time}",

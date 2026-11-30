@@ -1,5 +1,36 @@
 # What changed, and what you need to do
 
+## 2026-11-30 — Past invoices loaded with their articles (2020 to 2026)
+
+**Run the files in `scratchpad/RUN-ME-52-past-invoices/`, in number
+order, part 01 to part 08** (Supabase → SQL Editor; check the address
+bar says isdeheipdfmwzmmnnidr). One file at a time: open it, paste, Run.
+Each ends with a small result saying what it added. Running a part twice
+adds nothing the second time. These files stay on this Mac — they are not
+in GitHub (customer names and prices; the repository is public).
+
+- **2,657 old invoices** (Jul 2020 – Jun 2026, AED 6.09m incl. VAT) from
+  the `inv file` folder become delivered orders with their articles, each
+  with a confirmed payment for the full amount dated the invoice date, so
+  **no customer's balance changes**. They show in past months' sales.
+- **78 invoices already in the app** (being collected) get their
+  articles. Their totals, payments and balances are not touched.
+- **162 customers** seen only on old invoices are added **inactive**,
+  codes OLD-001 … OLD-162. Several are spellings of a customer you already
+  have (e.g. SHAMEENA / SHEMEENA) — merge or rename them as you go.
+- **3,579 articles** not in the app are added **inactive, stock 0**:
+  2,542 from the master sheet (06.07.2026), 1,037 seen only on invoices
+  (cost unknown, so those lines show no GP).
+- **Old prices**: each customer gets the last price billed per article
+  where the app had none. Prices already in the app are kept.
+- `what-is-loaded.csv` in the same folder lists every invoice, the number
+  it got, and the file it came from.
+- An invoice whose number was already used (copied sheets often kept the
+  old number) is stored as `<number>-OLD`; the printed number is in the
+  manager note. Not loaded: credit notes, and 173 sheets with no readable
+  number or date. 431 of the app's 509 past invoices were not in the
+  folder, so they still have no articles.
+
 ## 2026-11-30 — Device locations all day, also when the app is closed
 
 **Run `scratchpad/RUN-ME-51-location-all-day.sql`** (Supabase → SQL

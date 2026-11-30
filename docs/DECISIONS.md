@@ -6383,3 +6383,34 @@ but we see their path. And change the timing to always instead of 5am to
 - Not done: the iPads' cellular question (2026-11-27) is still open. iOS
   always shows its location indicator while this records in the
   background. That is by design (rule 10) and cannot be hidden.
+
+## 2026-11-30 — Past invoices with their articles (RUN-ME-52)
+
+2026-11-30 — Old invoices go in as delivered orders paid in full; invoices
+already in the app only get their lines — Owner: the ones still being
+collected are already in the app, "link those through the invoice number.
+The rest would be the orders that are paid. So mark them as paid." Each
+paid one gets one confirmed payment + payment_orders link for its total,
+dated the invoice date, so balances and aging are unchanged. An in-app
+invoice is matched on number plus customer, subtotal within AED 1, or date
+within 3 days; its totals are left as they are even when the sheet's lines
+add up differently.
+
+2026-11-30 — Old articles are added inactive, stock 0 (owner's choice) —
+From the master sheet where present (price NEW PRICE else BILLING PRICE,
+cost LANDING COST); otherwise from the invoice with price = last billed and
+cost 0, and those lines' unit_cost set to null so GP is not overstated.
+Existing articles are not changed. Codes are matched ignoring hyphens and
+spaces (GLT-106 = GLT106).
+
+2026-11-30 — Source and dedupe — Invoice spreadsheets and PDFs (text read
+with PDFKit). Same number and same subtotal = one invoice (PDF preferred).
+Same number and customer within 7 days = a revision, one kept. Same number
+on a different date = a copied sheet, kept as its own invoice. A number
+already in the app, or above the live series (4720), is stored as
+"<n>-OLD" so the next invoice number the app issues is not moved. Customers
+are matched on a normalised name, then the folder name; unmatched ones are
+added inactive as OLD-nnn. VAT is 5% of the line total. Customer old prices
+are derived in SQL from these lines, never overwriting an existing price.
+Proven on PGlite with the live customers, articles and orders: all parts
+load, a second run adds nothing, imported invoices owe 0.

@@ -36,3 +36,6 @@ next-env.d.ts
 # Past-expense import: names staff and their monthly salaries. The GitHub
 # repository is public, so this stays on this Mac. (2026-11-22)
 /scratchpad/RUN-ME-45-past-expenses-2024-2026.sql
+# Past-invoice import: every customer, article and price billed since
+# 2020. The repository is public, so this stays on this Mac. (2026-11-30)
+/scratchpad/RUN-ME-52-past-invoices/

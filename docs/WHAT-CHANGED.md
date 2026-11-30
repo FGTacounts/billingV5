@@ -1,5 +1,22 @@
 # What changed, and what you need to do
 
+## 2026-11-30 — Remove a device from Planning → Devices
+
+**Run `scratchpad/RUN-ME-50-remove-devices.sql`** (Supabase → SQL Editor;
+check the address bar says isdeheipdfmwzmmnnidr). Every row of the last
+result should say OK. Then deploy the web app and put the new app build
+on devices.
+
+- Web: Planning → Devices has a **bin** at the end of each device. Press
+  it, then **Remove**.
+- iPhone / iPad: swipe the device left → Remove. Mac: right-click it →
+  Remove.
+- The device leaves the list and the map. **Its recorded routes are
+  kept.** If someone opens the app on that device again, it comes back
+  on its own.
+- Admins only. Until the SQL is run, Remove says it needs RUN-ME-50 and
+  the device stays.
+
 ## 2026-11-28 — Reports: Year to date, last month, or your own dates
 
 Nothing to run. Deploy the web app and put the new app build on devices

@@ -6310,3 +6310,26 @@ commit f7a19e3). Owner: "Yes, do the app".
   recognised, the Dashboard's menu unchanged, Monthly labels only for one
   month, dated file names). Not looked at on screen: that needs signing in
   to the live database.
+
+2026-11-30 — Remove a device from Planning → Devices (web commit below,
+iOS/Mac commit below). Owner: "remove devices in the devices viewer."
+- Web: a bin button at the end of every device row (44×44). It asks in
+  the row first ("Remove this device from the list? The routes it
+  recorded are kept…", Never mind / Remove). App: swipe left on the row
+  (phone, iPad) or right-click (Mac), then the same question in an alert.
+  Both optimistic: the row goes at once and comes back in its place if
+  the server refuses.
+- What "remove" means — my call, the request did not say: only the
+  device's row in `tracked_devices` is deleted. Its recorded route
+  (`location_points`) is NOT deleted, because routes were decided as kept
+  forever (2026-11-27), and deleting them cannot be undone. A device whose
+  app is opened again reports in through log_location_points and comes
+  back on the list by itself; there is no "block this device". If the
+  owner wants the route deleted too, or a removed device kept off the
+  list, that is a separate change.
+- Admins only: DELETE /api/planning/devices?deviceId= checks the role
+  (an admin through the Salesman door is refused, as for reading), and
+  RLS gets an "admins remove devices" DELETE policy plus a DELETE grant to
+  authenticated (RUN-ME-50). Insert/update stay revoked; anon has nothing.
+  Until RUN-ME-50 is run the delete is refused (42501) and both clients
+  say so and put the row back.

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Smartphone, Tablet, Laptop, MapPin, Route, X } from "lucide-react";
+import { Smartphone, Tablet, Laptop, MapPin, Route, Trash2, X } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { Card } from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/Field";
@@ -144,6 +145,33 @@ export default function DeviceTracking() {
   const [loadingDay, setLoadingDay] = useState(false);
   const [dayError, setDayError] = useState<string | null>(null);
   const [placeNames, setPlaceNames] = useState<Record<string, string | null>>({});
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+
+  // Remove a device from the list (owner, 2026-11-30). Optimistic: it leaves
+  // the list at once and goes back where it was if the server refuses. Its
+  // recorded routes are kept; opening the app on it again brings it back.
+  async function removeDevice(device: Device) {
+    const before = devices ?? [];
+    const index = before.findIndex((d) => d.deviceId === device.deviceId);
+    setConfirmRemoveId(null);
+    if (selectedId === device.deviceId) setSelectedId(null);
+    setDevices(before.filter((d) => d.deviceId !== device.deviceId));
+    try {
+      const r = await fetch(`/api/planning/devices?${new URLSearchParams({ deviceId: device.deviceId })}`, {
+        method: "DELETE",
+      });
+      const data = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(data?.error || t("planning.devicesRemoveFailed"));
+      toast.success(t("planning.devicesRemoved"));
+    } catch (e) {
+      setDevices((current) => {
+        const list = (current ?? []).filter((d) => d.deviceId !== device.deviceId);
+        list.splice(Math.min(Math.max(index, 0), list.length), 0, device);
+        return list;
+      });
+      toast.error(e instanceof Error ? e.message : t("planning.devicesRemoveFailed"));
+    }
+  }
 
   // The device list, once per visit to the page. No polling (egress, Nov
   // 2026): opening the page again is the refresh.
@@ -453,14 +481,16 @@ export default function DeviceTracking() {
           <ul className="divide-y divide-hairline">
             {devices.map((d) => {
               const isSelected = d.deviceId === selectedId;
+              const confirming = confirmRemoveId === d.deviceId;
               return (
                 <li key={d.deviceId}>
+                  <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setSelectedId(isSelected ? null : d.deviceId)}
                     aria-pressed={isSelected}
                     aria-label={t("planning.devicesShowDay", { name: personOf(d) })}
-                    className={`w-full min-h-[44px] text-start px-2 py-2.5 grid gap-1 sm:grid-cols-[1.2fr_1.4fr_1fr_1fr] sm:items-center rounded-inner transition-colors duration-150 ease-out ${
+                    className={`flex-1 min-w-0 min-h-[44px] text-start px-2 py-2.5 grid gap-1 sm:grid-cols-[1.2fr_1.4fr_1fr_1fr] sm:items-center rounded-inner transition-colors duration-150 ease-out ${
                       isSelected ? "bg-accent/10" : "hover:bg-primary/[0.04]"
                     }`}
                   >
@@ -482,6 +512,28 @@ export default function DeviceTracking() {
                     </span>
                     <span className="text-caption text-secondary tabular-nums">{ago(d.lastSeenAt)}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRemoveId(confirming ? null : d.deviceId)}
+                    aria-expanded={confirming}
+                    aria-label={t("planning.devicesRemove", { name: personOf(d), device: deviceLabel(d) })}
+                    title={t("planning.devicesRemove", { name: personOf(d), device: deviceLabel(d) })}
+                    className="w-11 h-11 shrink-0 grid place-items-center rounded-inner text-secondary hover:text-[--status-danger] hover:bg-primary/[0.04] transition-colors duration-150 ease-out"
+                  >
+                    <Trash2 size={16} aria-hidden />
+                  </button>
+                  </div>
+                  {confirming && (
+                    <div className="flex items-center justify-end gap-2 flex-wrap px-2 pb-2.5" role="group">
+                      <p className="text-caption text-secondary flex-1 min-w-[12rem]">{t("planning.devicesRemoveAsk")}</p>
+                      <Button tier="plain" onClick={() => setConfirmRemoveId(null)} className="min-h-[44px]">
+                        {t("planning.devicesRemoveCancel")}
+                      </Button>
+                      <Button tier="danger" onClick={() => removeDevice(d)} className="min-h-[44px]">
+                        {t("planning.devicesRemoveConfirm")}
+                      </Button>
+                    </div>
+                  )}
                 </li>
               );
             })}

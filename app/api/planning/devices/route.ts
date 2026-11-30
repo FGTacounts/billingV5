@@ -79,3 +79,35 @@ export async function GET() {
   });
   return NextResponse.json({ available: true, devices });
 }
+
+// Remove a device from the list (owner, 2026-11-30: "remove devices in the
+// devices viewer"). Only its tracked_devices row goes: the route it recorded
+// stays (routes are kept forever), and if the app is opened on it again it
+// reports in and comes back by itself. Admins only, here and in RLS
+// (RUN-ME-50). Until RUN-ME-50 is run the table refuses the delete (42501).
+export async function DELETE(req: Request) {
+  const user = await getAppUser();
+  if (!user) return NextResponse.json({ error: t("common.notSignedIn") }, { status: 401 });
+  if (user.role !== "admin") return NextResponse.json({ error: t("planning.devicesAdminOnly") }, { status: 403 });
+
+  const deviceId = new URL(req.url).searchParams.get("deviceId") ?? "";
+  if (!/^[0-9a-f-]{36}$/i.test(deviceId)) {
+    return NextResponse.json({ error: t("planning.devicesRemoveFailed") }, { status: 400 });
+  }
+
+  const { data, error } = await supabaseCaller()
+    .from("tracked_devices")
+    .delete()
+    .eq("device_id", deviceId)
+    .select("device_id");
+
+  if (error) {
+    if (error.code === "42501") {
+      return NextResponse.json({ error: t("planning.devicesRemoveNotReady") }, { status: 403 });
+    }
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+  // Nothing removed and no error: RLS hid the row, or it was already gone.
+  // Either way it is not on the list any more, which is what was asked.
+  return NextResponse.json({ removed: (data ?? []).length });
+}

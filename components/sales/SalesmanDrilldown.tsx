@@ -242,11 +242,11 @@ export function SalesmanDrilldown({
             </Card>
 
             <Card className="p-4 flex items-end justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <div className="text-title font-bold leading-tight">{t("orders.potentialTotal")}</div>
                 <div className="text-caption text-secondary">{t("sales.openOrdersCount", { n: potentialCount })}</div>
               </div>
-              <div className="text-title font-bold tabular-nums text-accent truncate">{formatAed(potential)}</div>
+              <div className="text-headline font-bold tabular-nums text-accent whitespace-nowrap shrink-0">{formatAed(potential)}</div>
             </Card>
 
             <Card className="p-4 flex items-center justify-between gap-3">

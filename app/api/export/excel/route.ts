@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { getAppUser } from "@/lib/auth";
 import { supabaseCaller } from "@/lib/supabase/server";
 import { fetchOrders } from "@/lib/queries/orders";
+import { BILLED_STATUSES } from "@/lib/billedStatuses";
 import { fetchCustomers } from "@/lib/queries/customers";
 import { fetchProductsServer } from "@/lib/products-server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -37,7 +38,27 @@ export async function GET(req: NextRequest) {
       { header: "VAT", key: "vat", width: 12 },
       { header: "Total", key: "total", width: 14 },
     ];
-    const orders = await fetchOrders(supabase, { limit: 1000 });
+    // One salesman's sale over a period (the app's salesman card, owner
+    // 2026-12-01): billed orders only, by billing date — the orders behind
+    // the Sale figure. `from`/`to` are ISO instants from the device, so its
+    // own local days decide the edges, not this server's time zone.
+    const sp = req.nextUrl.searchParams;
+    const salesmanId = sp.get("salesmanId") ?? undefined;
+    const fromParam = sp.get("from");
+    const toParam = sp.get("to");
+    const scoped = !!(salesmanId || fromParam || toParam);
+    const orders = await fetchOrders(
+      supabase,
+      scoped
+        ? {
+            salesmanId,
+            status: BILLED_STATUSES,
+            from: fromParam ? new Date(fromParam) : undefined,
+            to: toParam ? new Date(toParam) : undefined,
+            limit: 5000,
+          }
+        : { limit: 1000 }
+    );
     for (const o of orders) {
       // orders.subtotal/vat_amount/total are stored once approved; before
       // that, fall back to computing from the live line items.
@@ -56,7 +77,9 @@ export async function GET(req: NextRequest) {
       }
       sheet.addRow({
         invoice: o.invoice_number ?? "",
-        date: new Date(o.created_at).toLocaleDateString(),
+        date: scoped
+          ? new Date((o as { billed_at?: string }).billed_at ?? o.created_at).toLocaleDateString("en-CA", { timeZone: "Asia/Dubai" })
+          : new Date(o.created_at).toLocaleDateString(),
         customer: o.customer?.name ?? o.new_customer_note ?? "",
         salesman: o.salesman?.full_name ?? "",
         status: o.status,

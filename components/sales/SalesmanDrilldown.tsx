@@ -6,14 +6,24 @@ import {
   fetchSaleTrend,
   salesmanAvgGpPercent,
   orderItemCounts,
+  localDateKey,
   type DailyPoint,
 } from "@/lib/queries/dashboard";
 import { fetchMonthlyTargets, FALLBACK_MONTHLY_TARGET } from "@/lib/queries/targets";
 import { fetchOrders, type OrderRow } from "@/lib/queries/orders";
 import { BILLED_STATUSES } from "@/lib/billedStatuses";
 import { type LeaderboardEntry } from "@/lib/queries/sales";
-import { presetToRange, SALE_RANGE_PRESETS } from "@/components/ui/DateRangePicker";
-import { formatAed, formatCompact } from "@/lib/money";
+import {
+  DateRangePicker,
+  presetToRange,
+  rangeInstants,
+  rangeLabel,
+  REPORT_RANGE_PRESETS,
+  SALE_RANGE_PRESETS,
+  type SaleRange,
+} from "@/components/ui/DateRangePicker";
+import { downloadTableXlsx } from "@/lib/spreadsheet";
+import { formatAed, formatCompact, toAed, toFils } from "@/lib/money";
 import { t } from "@/lib/i18n";
 import Sheet from "@/components/ui/Sheet";
 import { Card } from "@/components/ui/Card";
@@ -62,12 +72,21 @@ export function SalesmanDrilldown({
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [itemCounts, setItemCounts] = useState<Record<string, number>>({});
   const [gpPct, setGpPct] = useState<number | null>(null);
-  const [days, setDays] = useState(30);
+  // Any period, not just the four presets: the shared picker also takes a
+  // custom from/to, and Last month is offered so a whole month's sale can be
+  // downloaded (owner, 2026-12-01).
+  const [range, setRange] = useState<SaleRange>(() => presetToRange(30));
   const [target, setTarget] = useState(FALLBACK_MONTHLY_TARGET);
   // Everything below the chart used to read from `entry`, which is always
   // the current month to date no matter what this picker says. Pick Year to
   // date and only the graph changed. These follow the range instead.
   const [rangeSale, setRangeSale] = useState(0);
+  // Potential sale: this salesman's orders still on their way — new
+  // (pending) plus everything the warehouse holds (waiting/accepted/picking/
+  // packed). Same definition as the Orders page's Potential total, so not
+  // tied to the range picker: these are open today whatever their date.
+  const [potential, setPotential] = useState(0);
+  const [potentialCount, setPotentialCount] = useState(0);
   const [rangeDays, setRangeDays] = useState(30);
   const [loading, setLoading] = useState(true);
 
@@ -76,17 +95,15 @@ export function SalesmanDrilldown({
     setLoading(true);
     (async () => {
       const supabase = supabaseBrowser();
-      const range = presetToRange(days);
       // Local midnight to local end-of-day. `new Date("2026-09-04")` is UTC
       // midnight, so the plain form cut today off the end of every window —
       // the orders and the GP% quietly stopped a few hours short.
-      const from = new Date(`${range.from}T00:00:00`);
-      const to = new Date(`${range.to}T23:59:59.999`);
+      const { from, to } = rangeInstants(range);
       const rangeMs = to.getTime() - from.getTime();
       const prevTo = new Date(from.getTime() - 1);
       const prevFrom = new Date(prevTo.getTime() - rangeMs);
       const counted = BILLED_STATUSES;
-      const [tr, ptr, ords, gp] = await Promise.all([
+      const [tr, ptr, ords, gp, open] = await Promise.all([
         fetchSaleTrend(supabase, { salesmanId: entry.salesmanId, from: new Date(from), to }),
         fetchSaleTrend(supabase, { salesmanId: entry.salesmanId, from: prevFrom, to: prevTo }),
         // The orders that make up the figure beside them: same window, same
@@ -97,9 +114,14 @@ export function SalesmanDrilldown({
           status: counted,
           from,
           to,
-          limit: 200,
+          limit: 2000,
         }),
         salesmanAvgGpPercent(supabase, entry.salesmanId, from, to).catch(() => null),
+        fetchOrders(supabase, {
+          salesmanId: entry.salesmanId,
+          status: ["pending", "waiting", "accepted", "picking", "packed"],
+          limit: 1000,
+        }).catch(() => [] as OrderRow[]),
       ]);
       const counts = await orderItemCounts(supabase, ords.map((o) => o.id));
       const targets = await fetchMonthlyTargets(supabase);
@@ -116,12 +138,14 @@ export function SalesmanDrilldown({
       setOrders(ords);
       setItemCounts(counts);
       setGpPct(gp);
+      setPotential(toAed(open.reduce((sum, o) => sum + toFils(Number(o.total ?? 0)), 0)));
+      setPotentialCount(open.length);
       setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [entry.salesmanId, days]);
+  }, [entry.salesmanId, range.from, range.to]);
 
   // The goal is a monthly one, so a window longer than a month is measured
   // against proportionally more of it — Year to date against nine months of
@@ -130,8 +154,27 @@ export function SalesmanDrilldown({
   const monthsInRange = Math.max(1, rangeDays / 30.4375);
   const periodTarget = Math.round(target * monthsInRange);
   const pct = periodTarget > 0 ? (rangeSale / periodTarget) * 100 : 0;
-  const rangeLabelText =
-    SALE_RANGE_PRESETS.find((p) => p.days === days)?.label ?? t("sales.nDays", { n: days });
+  const rangeLabelText = rangeLabel(range, DRILLDOWN_PRESETS);
+
+  // The orders behind the Sale figure, one row each, as an Excel sheet.
+  function downloadSale() {
+    const head = ["Date", "Invoice", "Customer code", "Customer", "Items", "Subtotal", "VAT", "Total"];
+    const rows: (string | number)[][] = orders.map((o) => [
+      localDateKey(new Date((o as { billed_at?: string }).billed_at ?? o.created_at)),
+      o.invoice_number ?? "",
+      o.customer?.code ?? "",
+      o.customer?.name ?? o.new_customer_note ?? "",
+      itemCounts[o.id] ?? 0,
+      Number(o.subtotal ?? 0),
+      Number(o.vat_amount ?? 0),
+      Number(o.total ?? 0),
+    ]);
+    const sum = (k: "subtotal" | "vat_amount" | "total") =>
+      toAed(orders.reduce((a, o) => a + toFils(Number(o[k] ?? 0)), 0));
+    rows.push(["", "", "", "Total", "", sum("subtotal"), sum("vat_amount"), sum("total")]);
+    const safeName = entry.name.replace(/[^\w-]+/g, "-");
+    void downloadTableXlsx(`Sale-${safeName}-${range.from}-to-${range.to}.xlsx`, head, rows);
+  }
 
   return (
     <Sheet
@@ -146,20 +189,7 @@ export function SalesmanDrilldown({
           </span>
         ) : undefined
       }
-      headerExtra={
-        <select
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-          className="rounded-card border border-hairline bg-surface px-3 py-1.5 text-subhead font-semibold"
-          aria-label={t("sales.dateRange")}
-        >
-          {SALE_RANGE_PRESETS.map((p) => (
-            <option key={p.days} value={p.days}>
-              {p.label === "Month to date" || p.label === "Year to date" ? p.label : t("sales.lastPeriod", { label: p.label })}
-            </option>
-          ))}
-        </select>
-      }
+      headerExtra={<DateRangePicker range={range} onChange={setRange} presets={DRILLDOWN_PRESETS} />}
     >
       {loading ? (
         <SkeletonRows />
@@ -211,6 +241,14 @@ export function SalesmanDrilldown({
               />
             </Card>
 
+            <Card className="p-4 flex items-end justify-between gap-3">
+              <div>
+                <div className="text-title font-bold leading-tight">{t("orders.potentialTotal")}</div>
+                <div className="text-caption text-secondary">{t("sales.openOrdersCount", { n: potentialCount })}</div>
+              </div>
+              <div className="text-title font-bold tabular-nums text-accent truncate">{formatAed(potential)}</div>
+            </Card>
+
             <Card className="p-4 flex items-center justify-between gap-3">
               <span className="text-title font-bold">{t("sales.avgGpPct")}</span>
               <span className="text-title font-bold tabular-nums text-accent">
@@ -221,9 +259,19 @@ export function SalesmanDrilldown({
             <Card className="p-4">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-title font-bold">{t("nav.orders")}</span>
-                <span className="text-subhead font-semibold tabular-nums text-secondary">
-                  {orders.length}
-                </span>
+                <div className="flex items-center gap-3">
+                  {orders.length > 0 && (
+                    <button
+                      onClick={downloadSale}
+                      className="text-caption font-semibold text-accent hover:underline"
+                    >
+                      {t("orders.downloadExcel")}
+                    </button>
+                  )}
+                  <span className="text-subhead font-semibold tabular-nums text-secondary">
+                    {orders.length}
+                  </span>
+                </div>
               </div>
               {orders.length === 0 ? (
                 <EmptyStateInline text={t("sales.noOrdersInRange", { range: rangeLabelText.toLowerCase() })} />
@@ -257,6 +305,8 @@ export function SalesmanDrilldown({
     </Sheet>
   );
 }
+
+const DRILLDOWN_PRESETS = [...SALE_RANGE_PRESETS, REPORT_RANGE_PRESETS[1]];
 
 function MiniStat({
   label,

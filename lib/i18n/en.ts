@@ -1278,6 +1278,7 @@ export const en = {
   "sales.pctToGoal": "% to goal",
   "sales.goalPeriod": "Goal (period)",
   "sales.amountLeftLabel": "Amount left",
+  "sales.openOrdersCount": "{n} open orders",
   "sales.avgGpPct": "Avg. GP%",
   "sales.noOrdersInRange": "No orders in the {range}",
   "sales.unnamedCustomer": "Unnamed customer",

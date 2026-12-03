@@ -75,9 +75,11 @@ console.log("Paging — nothing is lost past the 1,000-row ceiling\n");
   check("2,500 rows come back complete", got.length === 2500, `(${got.length})`);
   check("2,500 rows come back in order", sameIds(got, want));
   check("no row is repeated", new Set(got.map((r) => r.id)).size === 2500);
+  // The first page alone, then four at once (lib/paging.ts PAGE_WINDOW):
+  // the two past the end come back empty.
   check(
-    "in three requests: 0–999, 1000–1999, 2000–2999",
-    JSON.stringify(table.calls) === JSON.stringify([[0, 999], [1000, 1999], [2000, 2999]]),
+    "first page alone, then 1000–1999 … 4000–4999 together",
+    JSON.stringify(table.calls) === JSON.stringify([[0, 999], [1000, 1999], [2000, 2999], [3000, 3999], [4000, 4999]]),
     JSON.stringify(table.calls)
   );
 }
@@ -87,9 +89,11 @@ for (const [label, count, requests] of [
   ["an empty table", 0, 1],
   ["one row", 1, 1],
   ["999 rows — one short of a page", 999, 1],
-  ["exactly 1,000 rows — a full page must be followed by another look", 1000, 2],
-  ["1,001 rows", 1001, 2],
-  ["exactly 2,000 rows", 2000, 3],
+  // Past one page, the next four are asked for together.
+  ["exactly 1,000 rows — a full page must be followed by another look", 1000, 5],
+  ["1,001 rows", 1001, 5],
+  ["exactly 2,000 rows", 2000, 5],
+  ["5,000 rows — a full window, so one more", 5000, 9],
 ]) {
   const want = makeRows(count);
   const table = fakeTable(want);

@@ -55,26 +55,44 @@ export async function fetchAllPages<T>(
   if (!Number.isInteger(pageSize) || pageSize < 1) throw new Error("fetchAllPages: pageSize must be a positive integer");
   const seen = options.keyOf ? new Set<string>() : null;
   const rows: T[] = [];
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await fetchPage(from, from + pageSize - 1);
-    if (error) throw error;
-    const page = data ?? [];
-    for (const row of page) {
-      if (seen) {
-        const key = options.keyOf!(row);
-        if (seen.has(key)) continue;
-        seen.add(key);
+  // The first page alone: most reads end there. Once a table runs past one
+  // page, the next PAGE_WINDOW pages are asked for together, not one after
+  // another — since the past invoices went in, a whole-book read is dozens
+  // of pages, and waiting for each in turn was most of a page's load time.
+  // Pages are still taken in order, and reading stops at the first short
+  // one; a request made past the end only comes back empty.
+  for (let from = 0, window = 1; ; ) {
+    const pages = await Promise.all(
+      Array.from({ length: window }, (_, i) => fetchPage(from + i * pageSize, from + (i + 1) * pageSize - 1))
+    );
+    for (const { data, error } of pages) {
+      if (error) throw error;
+      const page = data ?? [];
+      for (const row of page) {
+        if (seen) {
+          const key = options.keyOf!(row);
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
+        rows.push(row);
       }
-      rows.push(row);
+      if (page.length < pageSize) return rows;
     }
-    if (page.length < pageSize) return rows;
+    from += window * pageSize;
+    window = PAGE_WINDOW;
   }
 }
+
+/** How many pages, or id chunks, are asked for at once. */
+const PAGE_WINDOW = 4;
+const CHUNK_WINDOW = 6;
 
 /**
  * The same, for a query filtered by a list of ids. The list is cut into
  * chunks short enough for a URL, and each chunk is paged in full — two
- * hundred orders can have more than a thousand lines between them.
+ * hundred orders can have more than a thousand lines between them. Up to
+ * CHUNK_WINDOW chunks are read at once; rows come back in chunk order, as
+ * they did when the chunks were read one by one.
  */
 export async function fetchAllForIds<T>(
   ids: readonly string[],
@@ -84,11 +102,19 @@ export async function fetchAllForIds<T>(
   const chunkSize = options.chunkSize ?? ID_CHUNK;
   if (!Number.isInteger(chunkSize) || chunkSize < 1) throw new Error("fetchAllForIds: chunkSize must be a positive integer");
   const unique = [...new Set(ids)];
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += chunkSize) chunks.push(unique.slice(i, i + chunkSize));
+  const results: T[][] = new Array(chunks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < chunks.length) {
+      const n = next++;
+      results[n] = await fetchAllPages((from, to) => fetchPage(chunks[n], from, to), options);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CHUNK_WINDOW, chunks.length) }, worker));
   const rows: T[] = [];
-  for (let i = 0; i < unique.length; i += chunkSize) {
-    const chunk = unique.slice(i, i + chunkSize);
-    // Not `push(...page)`: a spread of a hundred thousand rows overflows the stack.
-    for (const row of await fetchAllPages((from, to) => fetchPage(chunk, from, to), options)) rows.push(row);
-  }
+  // Not `push(...page)`: a spread of a hundred thousand rows overflows the stack.
+  for (const part of results) for (const row of part) rows.push(row);
   return rows;
 }

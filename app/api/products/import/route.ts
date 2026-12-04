@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAppUser } from "@/lib/auth";
 import { t } from "@/lib/i18n";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { fetchComboIds } from "@/lib/combos-server";
+import { comboRefusal, fetchComboIds } from "@/lib/combos-server";
+import { supabaseCaller } from "@/lib/supabase/server";
 import { cleanDashPlaceholder, dedupeSkus } from "@/lib/importAliases";
 import { hasCost, listSkus, noCostVerdict } from "@/lib/articleCost";
 
@@ -28,6 +29,20 @@ interface ImportRow {
   vac_china_override?: number | string;
   stock_arrival_date?: string;
   stock_holding_days_override?: number | string;
+  shared_stock?: string;
+  combo_of?: string;
+}
+
+// "TTS101, 2x TTS102" -> [{sku, qty}]. Commas, semicolons or new lines split.
+function parseSkuList(v: unknown): { sku: string; qty: number }[] {
+  return String(v ?? "")
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => {
+      const m = s.match(/^(\d+)\s*[x×*]\s*(.+)$/i);
+      return m ? { sku: m[2].trim(), qty: Math.max(1, Number(m[1])) } : { sku: s, qty: 1 };
+    });
 }
 
 // "2026-11-15", or the day-first "15/11/2026" / "15-11-26" used here. null
@@ -122,6 +137,8 @@ export async function POST(req: NextRequest) {
           stated(r.stock_holding_days_override) && Number.isFinite(Number(r.stock_holding_days_override))
             ? Math.max(0, Math.round(Number(r.stock_holding_days_override)))
             : null,
+        shared_stock: parseSkuList(r.shared_stock),
+        combo_of: parseSkuList(r.combo_of),
       }))
   );
 
@@ -283,6 +300,44 @@ export async function POST(req: NextRequest) {
   const { error } = await admin.from("products").upsert(payload, { onConflict: "sku" });
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
+  // Shared stock and combo parts named on the sheet. Only ADDED: a blank cell,
+  // or a SKU left off the list, takes no link away (do that in the product).
+  const linkProblems: string[] = [];
+  const wanted = accepted.filter((r) => r.shared_stock.length > 0 || r.combo_of.length > 0);
+  if (wanted.length > 0) {
+    const named = [...new Set(wanted.flatMap((r) => [r.sku, ...r.shared_stock.map((x) => x.sku), ...r.combo_of.map((x) => x.sku)]))];
+    const idOf = new Map<string, string>();
+    for (let i = 0; i < named.length; i += 500) {
+      const { data } = await admin.from("products").select("id, sku").in("sku", named.slice(i, i + 500));
+      for (const row of (data ?? []) as { id: string; sku: string }[]) idOf.set(row.sku.toLowerCase(), row.id);
+    }
+    const find = (sku: string) => idOf.get(sku.toLowerCase());
+    const caller = supabaseCaller();
+    for (const r of wanted) {
+      const me = find(r.sku);
+      if (!me) continue;
+      for (const { sku } of r.shared_stock) {
+        const partner = find(sku);
+        if (!partner) { linkProblems.push(`${r.sku}: ${sku} not found`); continue; }
+        if (partner === me) continue;
+        const { error: e } = await caller.rpc("link_stock", { p_product: me, p_partner: partner });
+        if (e) linkProblems.push(`${r.sku} + ${sku}: ${comboRefusal(e.message)}`);
+      }
+      for (const { sku, qty } of r.combo_of) {
+        const part = find(sku);
+        if (!part) { linkProblems.push(`${r.sku}: ${sku} not found`); continue; }
+        const { error: e } = await admin
+          .from("product_combo_parts")
+          .upsert({ combo_id: me, part_id: part }, { onConflict: "combo_id,part_id", ignoreDuplicates: true });
+        if (e) { linkProblems.push(`${r.sku} ← ${sku}: ${comboRefusal(e.message)}`); continue; }
+        if (qty > 1) {
+          const { error: q } = await admin.from("product_combo_parts").update({ qty }).eq("combo_id", me).eq("part_id", part);
+          if (q) linkProblems.push(`${r.sku} ← ${qty}x${sku}: ${q.message}`);
+        }
+      }
+    }
+  }
+
   const updated = accepted.filter((r) => existingStock.has(r.sku)).length;
   return NextResponse.json({
     ok: true,
@@ -295,6 +350,7 @@ export async function POST(req: NextRequest) {
         noDescription.length > 0 ? t("products.descriptionRequiredSkipped", { skus: listSkus(noDescription) }) : "",
         refused.size > 0 ? t("products.costRequiredSkipped", { skus: listSkus([...refused]) }) : "",
         keptCost.size > 0 ? t("products.costKeptSkus", { skus: listSkus([...keptCost]) }) : "",
+        linkProblems.length > 0 ? `Not linked: ${linkProblems.slice(0, 5).join("; ")}${linkProblems.length > 5 ? ` (+${linkProblems.length - 5} more)` : ""}.` : "",
       ]
         .filter(Boolean)
         .join(" ") || undefined,

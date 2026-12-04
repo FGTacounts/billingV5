@@ -73,6 +73,11 @@ export const PRODUCT_SAMPLE_HEADERS: SampleHeader[] = [
   { key: "VAC China" },
   { key: "Stock Arrival Date", numFmt: "@" },
   { key: "Stock Holding Days" },
+  // Other SKUs this one sells from one stock with, comma-separated, and for a
+  // combo the products it is made of ("2x" for two of one in each set). The
+  // import ADDS these links; it never takes one away.
+  { key: "Shared Stock" },
+  { key: "Combo Of" },
   // (PRICE − Cost) ÷ PRICE, as the product form shows it. Read-only.
   {
     key: "Margin",
@@ -96,6 +101,8 @@ export const PRODUCT_SAMPLE_EXAMPLE: Example = {
   "VAC China": 60,
   "Stock Arrival Date": "2026-11-15",
   "Stock Holding Days": 45,
+  "Shared Stock": "TTS100B",
+  "Combo Of": "",
 };
 
 export const ORDER_SAMPLE_HEADERS: SampleHeader[] = [

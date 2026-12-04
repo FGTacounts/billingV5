@@ -51,6 +51,8 @@ export const PRODUCT_ALIASES: Record<string, string[]> = {
   vac_china_override: ["vac_china", "vac_(china)", "vac_china_(¥)"],
   stock_arrival_date: ["stock_arrival", "arrival_date"],
   stock_holding_days_override: ["stock_holding_days", "holding_days"],
+  shared_stock: ["linked_stock", "shares_stock_with", "linked_skus"],
+  combo_of: ["combo", "combo_items", "combo_parts"],
 };
 
 // Customers <- Billing Customers.xlsx (primary) / Statement sheet naming.

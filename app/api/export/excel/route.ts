@@ -122,8 +122,29 @@ export async function GET(req: NextRequest) {
     const sheet = wb.addWorksheet("Products");
     const widths: Record<string, number> = { ARTICLE: 14, DESCRIPTION: 32, BARCODE: 18, Category: 18 };
     sheet.columns = PRODUCT_SAMPLE_HEADERS.map(({ key }) => ({ header: key, key, width: widths[key] ?? 12 }));
-    const products = await fetchProductsServer(supabaseAdmin(), { isManager: true, activeOnly: false });
+    const admin = supabaseAdmin();
+    const products = await fetchProductsServer(admin, { isManager: true, activeOnly: false });
+    // Shared stock (stock_group_id) and combo parts, as SKU lists.
+    const skuOf = new Map(products.map((p) => [p.id, p.sku]));
+    const byGroup = new Map<string, string[]>();
     for (const p of products) {
+      const g = (p as { stock_group_id?: string | null }).stock_group_id;
+      if (g) byGroup.set(g, [...(byGroup.get(g) ?? []), p.sku]);
+    }
+    const partsOf = new Map<string, string[]>();
+    {
+      let res = await admin.from("product_combo_parts").select("combo_id, part_id, qty");
+      if (res.error) res = (await admin.from("product_combo_parts").select("combo_id, part_id")) as typeof res;
+      for (const r of (res.data ?? []) as { combo_id: string; part_id: string; qty?: number }[]) {
+        const sku = skuOf.get(r.part_id);
+        if (!sku) continue;
+        const label = (r.qty ?? 1) > 1 ? `${r.qty}x${sku}` : sku;
+        partsOf.set(r.combo_id, [...(partsOf.get(r.combo_id) ?? []), label]);
+      }
+    }
+    for (const p of products) {
+      const g = (p as { stock_group_id?: string | null }).stock_group_id;
+      const shared = g ? (byGroup.get(g) ?? []).filter((s) => s !== p.sku) : [];
       // Keyed by heading; a heading the sample adds later and this misses
       // comes out as a blank column, never a shifted one.
       const row: Record<string, string | number> = {
@@ -137,6 +158,8 @@ export async function GET(req: NextRequest) {
         BARCODE: p.barcode ?? "",
         Category: p.category ?? "",
         Active: p.is_active ? "yes" : "no",
+        "Shared Stock": shared.join(", "),
+        "Combo Of": (partsOf.get(p.id) ?? []).sort().join(", "),
       };
       sheet.addRow(row);
     }

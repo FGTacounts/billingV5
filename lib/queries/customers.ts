@@ -72,14 +72,17 @@ export async function updateCustomer(
   id: string,
   input: Partial<Customer>
 ) {
-  const { error } = await supabase.from("customers").update(input).eq("id", id);
+  // A write the database declines (row security) reports no error and changes
+  // nothing, so ask for the row back: an empty answer means it did not apply.
+  let { data, error } = await supabase.from("customers").update(input).eq("id", id).select("id");
   if (error && input.country_code !== undefined) {
     const { country_code: _drop, ...rest } = input;
-    const retry = await supabase.from("customers").update(rest).eq("id", id);
-    if (retry.error) throw retry.error;
-    return;
+    ({ data, error } = await supabase.from("customers").update(rest).eq("id", id).select("id"));
   }
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error("The customer was not changed — you may not have permission to edit it.");
+  }
 }
 
 // Soft delete (is_active=false) rather than a hard DELETE — a customer

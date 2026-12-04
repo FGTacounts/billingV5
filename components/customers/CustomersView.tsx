@@ -591,6 +591,13 @@ function CustomerEditor({
       if (customer) await updateCustomer(supabase, customer.id, form);
       else await createCustomer(supabase, { ...form, is_active: true });
       onSaved();
+    } catch (e) {
+      const err = e as { code?: string; message?: string };
+      toast.error(
+        err.code === "23505"
+          ? "Another customer already uses this code."
+          : err.message || "Could not save the customer."
+      );
     } finally {
       setSaving(false);
     }

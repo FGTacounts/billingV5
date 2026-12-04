@@ -47,6 +47,10 @@ export const PRODUCT_ALIASES: Record<string, string[]> = {
   barcode: [],
   category: ["product_category"],
   is_active: ["active"],
+  vac_override: ["vac", "vac_landing_cost"],
+  vac_china_override: ["vac_china", "vac_(china)", "vac_china_(¥)"],
+  stock_arrival_date: ["stock_arrival", "arrival_date"],
+  stock_holding_days_override: ["stock_holding_days", "holding_days"],
 };
 
 // Customers <- Billing Customers.xlsx (primary) / Statement sheet naming.

@@ -1,4 +1,5 @@
 import { t } from "@/lib/i18n";
+import type { SampleHeader } from "@/lib/importSamples";
 
 // SheetJS is loaded only when a file is actually picked. Imported at the top
 // it rode along with every page that has an Import button — Dashboard (via the
@@ -61,26 +62,46 @@ function normalizeHeader(raw: string): string {
 // stays header row + data. A filename passed as .csv is saved as .xlsx.
 export async function downloadSampleCsv(
   filename: string,
-  headers: { key: string; required?: boolean }[],
+  headers: SampleHeader[],
   example: Record<string, string | number>
 ) {
   const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   const sheet = wb.addWorksheet("Data");
-  const headerRow = sheet.addRow(headers.map((h) => (h.required ? `${h.key} *` : h.key)));
-  sheet.addRow(headers.map((h) => example[h.key] ?? ""));
+  const labels = headers.map((h) => (h.required ? `${h.key} *` : h.key));
+  const headerRow = sheet.addRow(labels);
+  sheet.addRow(headers.map((h) => (h.formula ? null : example[h.key] ?? "")));
   headerRow.font = { bold: true };
+  const colOf = (key: string) => colLetter(headers.findIndex((x) => x.key === key) + 1);
+  // Rows a worked-out column (Margin) is filled down to, so it is there on
+  // every row someone types into, not just the example.
+  const FORMULA_ROWS = 1000;
   headers.forEach((h, i) => {
     headerRow.getCell(i + 1).fill = {
       type: "pattern",
       pattern: "solid",
       fgColor: { argb: h.required ? "FFFFC7CE" : "FFEFEFEF" },
     };
-    sheet.getColumn(i + 1).width = Math.max(12, h.key.length + 4);
+    const column = sheet.getColumn(i + 1);
+    if (h.numFmt) column.numFmt = h.numFmt;
+    if (h.formula) {
+      for (let r = 2; r <= FORMULA_ROWS; r++) {
+        const cell = sheet.getRow(r).getCell(i + 1);
+        cell.value = { formula: h.formula(colOf, r) };
+        cell.numFmt = h.numFmt ?? "General";
+        cell.font = { color: { argb: "FF6B6B6B" } };
+      }
+    }
+    // Each column as wide as its widest entry (header or example), so
+    // nothing is cut off and nothing needs widening by hand.
+    const widest = Math.max(labels[i].length, String(h.formula ? "100%" : example[h.key] ?? "").length);
+    column.width = Math.min(50, Math.max(8, widest + 3));
   });
   sheet.views = [{ state: "frozen", ySplit: 1 }];
 
-  const last = colLetter(headers.length);
+  // A row counts as started when any typed column has something in it; the
+  // formula columns are always "filled", so they are left out of the count.
+  const last = colLetter(headers.filter((h) => !h.formula).length);
   headers.forEach((h, i) => {
     if (!h.required) return;
     const col = colLetter(i + 1);

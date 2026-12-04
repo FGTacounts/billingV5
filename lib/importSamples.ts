@@ -15,6 +15,13 @@
 export interface SampleHeader {
   key: string;
   required?: boolean;
+  // A worked-out column (Margin): the sheet fills it with a live Excel
+  // formula on every row, greyed, and the importer ignores it. `col` gives
+  // the column letter of another header, `r` the row number.
+  formula?: (col: (key: string) => string, r: number) => string;
+  // Excel number format for the column, e.g. "0%" or "@" (text, so a typed
+  // date stays exactly as typed).
+  numFmt?: string;
 }
 type Example = Record<string, string | number>;
 
@@ -60,6 +67,18 @@ export const PRODUCT_SAMPLE_HEADERS: SampleHeader[] = [
   { key: "BARCODE" },
   { key: "Category" },
   { key: "Active" },
+  // The product form's manager fields (VAC, VAC China, stock arrival date,
+  // stock holding days) — blank keeps working them out from purchases.
+  { key: "VAC" },
+  { key: "VAC China" },
+  { key: "Stock Arrival Date", numFmt: "@" },
+  { key: "Stock Holding Days" },
+  // (PRICE − Cost) ÷ PRICE, as the product form shows it. Read-only.
+  {
+    key: "Margin",
+    numFmt: "0%",
+    formula: (c, r) => `IF(AND(ISNUMBER(${c("PRICE")}${r}),${c("PRICE")}${r}>0,ISNUMBER(${c("Cost")}${r})),(${c("PRICE")}${r}-${c("Cost")}${r})/${c("PRICE")}${r},"")`,
+  },
 ];
 
 export const PRODUCT_SAMPLE_EXAMPLE: Example = {
@@ -73,6 +92,10 @@ export const PRODUCT_SAMPLE_EXAMPLE: Example = {
   BARCODE: "6290000000000",
   Category: "Example category",
   Active: "yes",
+  VAC: 14.5,
+  "VAC China": 60,
+  "Stock Arrival Date": "2026-11-15",
+  "Stock Holding Days": 45,
 };
 
 export const ORDER_SAMPLE_HEADERS: SampleHeader[] = [

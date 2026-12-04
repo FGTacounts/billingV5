@@ -24,7 +24,29 @@ interface ImportRow {
   rack_location?: string | null;
   is_active?: boolean | string;
   stock_on_hand?: number | string;
+  vac_override?: number | string;
+  vac_china_override?: number | string;
+  stock_arrival_date?: string;
+  stock_holding_days_override?: number | string;
 }
+
+// "2026-11-15", or the day-first "15/11/2026" / "15-11-26" used here. null
+// when the cell is blank or not a date we can read.
+function parseSheetDate(v: unknown): string | null {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  let y: number, m: number, d: number;
+  let hit = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (hit) [y, m, d] = [Number(hit[1]), Number(hit[2]), Number(hit[3])];
+  else if ((hit = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) {
+    [d, m, y] = [Number(hit[1]), Number(hit[2]), Number(hit[3])];
+    if (y < 100) y += 2000;
+  } else return null;
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+const OVERRIDE_COLS = ["vac_override", "vac_china_override", "stock_arrival_date", "stock_holding_days_override"] as const;
 
 // Manager-only bulk import (§Products) — service-role so the write goes
 // through regardless of the caller's own RLS-restricted column access,
@@ -91,6 +113,15 @@ export async function POST(req: NextRequest) {
         // The old code wrote 0 for a blank cell, so importing a price list
         // with no stock column silently zeroed the whole catalogue.
         stock_on_hand: stated(r.stock_on_hand) ? Number(r.stock_on_hand) || 0 : null,
+        // The product form's manager fields. Blank keeps what is held.
+        vac_override: stated(r.vac_override) && Number.isFinite(Number(r.vac_override)) ? Number(r.vac_override) : null,
+        vac_china_override:
+          stated(r.vac_china_override) && Number.isFinite(Number(r.vac_china_override)) ? Number(r.vac_china_override) : null,
+        stock_arrival_date: parseSheetDate(r.stock_arrival_date),
+        stock_holding_days_override:
+          stated(r.stock_holding_days_override) && Number.isFinite(Number(r.stock_holding_days_override))
+            ? Math.max(0, Math.round(Number(r.stock_holding_days_override)))
+            : null,
       }))
   );
 
@@ -118,13 +149,23 @@ export async function POST(req: NextRequest) {
     barcode: string | null;
     rack_location: string | null;
     is_active: boolean;
+    vac_override?: number | null;
+    vac_china_override?: number | null;
+    stock_arrival_date?: string | null;
+    stock_holding_days_override?: number | null;
   };
+  // The override columns exist once their migration has run; until then the
+  // import still works and simply leaves them out (as /api/products does).
+  let hasOverrides = true;
   const held = new Map<string, Held>();
   for (let i = 0; i < skus.length; i += 500) {
-    const { data, error: heldErr } = await admin
-      .from("products")
-      .select('id, sku, description, stock_on_hand, "Product_category", price, cost, default_qty, barcode, rack_location, is_active')
-      .in("sku", skus.slice(i, i + 500));
+    const base = 'id, sku, description, stock_on_hand, "Product_category", price, cost, default_qty, barcode, rack_location, is_active';
+    const read = (cols: string) => admin.from("products").select(cols).in("sku", skus.slice(i, i + 500));
+    let { data, error: heldErr } = await read(hasOverrides ? `${base}, ${OVERRIDE_COLS.join(", ")}` : base);
+    if (heldErr && hasOverrides && /column|does not exist/i.test(heldErr.message)) {
+      hasOverrides = false;
+      ({ data, error: heldErr } = await read(base));
+    }
     // Without this every existing SKU would be taken for new, and its stock,
     // price and cost overwritten from the sheet or with 0.
     if (heldErr) return NextResponse.json({ error: heldErr.message }, { status: 500 });
@@ -228,6 +269,14 @@ export async function POST(req: NextRequest) {
       rack_location: r.rack_location ?? was?.rack_location ?? null,
       is_active: r.is_active ?? was?.is_active ?? true,
       stock_on_hand: stock == null ? null : Math.max(0, stock),
+      ...(hasOverrides
+        ? {
+            vac_override: r.vac_override ?? was?.vac_override ?? null,
+            vac_china_override: r.vac_china_override ?? was?.vac_china_override ?? null,
+            stock_arrival_date: r.stock_arrival_date ?? was?.stock_arrival_date ?? null,
+            stock_holding_days_override: r.stock_holding_days_override ?? was?.stock_holding_days_override ?? null,
+          }
+        : {}),
     };
   });
 

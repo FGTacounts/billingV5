@@ -6414,3 +6414,32 @@ added inactive as OLD-nnn. VAT is 5% of the line total. Customer old prices
 are derived in SQL from these lines, never overwriting an existing price.
 Proven on PGlite with the live customers, articles and orders: all parts
 load, a second run adds nothing, imported invoices owe 0.
+
+2026-11-30 — Cost of past invoices with no articles (RUN-ME-53) — 432 in-app
+invoices (mostly Jan-Aug 2026) had no lines, so Reports counted their cost as
+0 and COGS for 2026 was about a third of the real figure. Their cost is taken
+from the cost column of INVOICES (2) in "INVOICE UPDATED 2023.xlsx" and stored
+as one line per invoice (sku NOT-ON-FILE, qty 1, price = the invoice subtotal,
+no article) because Reports reads COGS from lines only; no report code changed.
+The file is kept off GitHub: it carries cost prices.
+
+2026-12-10 — Row security back on for customer_prices, customer_discounts and
+push_tokens (RUN-ME-55, run in the billing project by the owner the same day)
+— A pg_tables check showed these three with row security OFF, the only public
+tables without it (rule 3). Two had been switched off on 2026-09-05 because
+they had row security and no policies, so "Use last prices" read nothing; this
+time they get the policies the apps actually use. customer_prices: active
+staff read, insert and update (the approval upsert runs as the signed-in
+caller on web and phone), nobody deletes. customer_discounts: staff read,
+manager/admin write (unused since 2026-09-21, kept readable for old phone
+builds). push_tokens: own rows only (nothing uses it yet; a future sender must
+use the service key on the server). Anon was already refused (RUN-ME-13);
+this is the second lock and stops bare logins with no staff row. The policies
+use two new helpers, billing_staff_id() / billing_staff_role() (security
+definer, active users only, callable by authenticated only), not
+current_app_user_id(): the first run failed with that function "does not
+exist" (most likely pasted into the Falcon project's SQL editor; not
+confirmed), and the file now refuses to run anywhere that is not the billing
+database. Proven on PGlite (30 checks incl. wrong-database
+refusal) before running. Rejected: policies of `true` for any signed-in user,
+as RUN-ME-13 used — that would still let a stray Auth account rewrite prices.

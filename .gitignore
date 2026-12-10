@@ -39,3 +39,5 @@ next-env.d.ts
 # Past-invoice import: every customer, article and price billed since
 # 2020. The repository is public, so this stays on this Mac. (2026-11-30)
 /scratchpad/RUN-ME-52-past-invoices/
+# Per-invoice cost of past invoices (cost prices are hidden). (2026-11-30)
+/scratchpad/RUN-ME-53-past-invoice-costs.sql

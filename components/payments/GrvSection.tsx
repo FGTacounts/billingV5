@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Minus, Trash2, Download } from "lucide-react";
+import { Plus, Minus, Trash2, Download, FileText } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import {
   fetchGrvs,
@@ -13,7 +13,9 @@ import {
   deleteGrv,
   grvLabel,
   canEditGrv,
+  fetchGrvDetail,
   type GrvRow,
+  type GrvDetail,
 } from "@/lib/queries/grv";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errors";
@@ -77,6 +79,7 @@ export default function GrvSection({ user }: { user: AppUser }) {
                 </div>
               </button>
               <div className="flex items-center gap-2">
+              <GrvPdfLink grvId={g.id} iconOnly />
               {canEditGrv(user, g) && !(isManager && g.status !== "approved" && g.lineCount === 0) && (
                 <Button tier="plain" onClick={() => setViewingId(g.id)}>{t("common.edit")}</Button>
               )}
@@ -137,6 +140,188 @@ export function GrvExportLink({ label, grvId, period }: { label: string; grvId?:
   );
 }
 
+// The return printed as an invoice (app/api/grv/pdf, lib/pdf/grv.ts).
+export function GrvPdfLink({ grvId, iconOnly = false }: { grvId: string; iconOnly?: boolean }) {
+  const href = `/api/grv/pdf?grvId=${grvId}`;
+  if (iconOnly) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="w-11 h-11 grid place-items-center text-secondary hover:text-accent shrink-0"
+        aria-label={t("grvDoc.downloadPdf")}
+        title={t("grvDoc.downloadPdf")}
+      >
+        <FileText size={16} />
+      </a>
+    );
+  }
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="min-h-11 px-3 inline-flex items-center gap-1.5 rounded-card border border-hairline text-caption font-semibold text-secondary hover:text-accent hover:border-accent/50 transition-colors"
+    >
+      <FileText size={14} /> {t("grvDoc.viewPdf")}
+    </a>
+  );
+}
+
+function DetailRows({ title, rows }: { title: string; rows: [string, React.ReactNode][] }) {
+  const shown = rows.filter(([, v]) => v !== "" && v != null);
+  if (shown.length === 0) return null;
+  return (
+    <section>
+      <h3 className="text-caption font-semibold uppercase tracking-wide text-secondary mb-1.5">{title}</h3>
+      <dl className="border border-hairline rounded-card divide-y divide-hairline">
+        {shown.map(([label, value]) => (
+          <div key={label} className="px-3.5 py-2 flex items-start justify-between gap-4 text-subhead">
+            <dt className="text-secondary shrink-0">{label}</dt>
+            <dd className="text-end font-medium min-w-0 break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function phoneLink(phone: string) {
+  return phone ? (
+    <a href={`tel:${phone.replace(/\s+/g, "")}`} className="text-accent tabular-nums">{phone}</a>
+  ) : "";
+}
+
+/**
+ * What an open return says about itself, as an invoice would: its number,
+ * dates and status, the customer in full, their salesman, who raised and who
+ * approved it, the collection it was claimed on — and, unless the products
+ * are being edited below, every product and what the customer is credited.
+ */
+export function GrvDetails({ detail, showLines }: { detail: GrvDetail; showLines: boolean }) {
+  const dash = t("common.notSet");
+  const date = (iso: string) => new Date(iso).toLocaleDateString();
+  return (
+    <div className="space-y-4 mb-4">
+      <DetailRows
+        title={t("grvDoc.sectionReturn")}
+        rows={[
+          [t("grvDoc.grvNo"), detail.grvNumber != null ? detail.label : dash],
+          [t("grvDoc.grvDate"), date(detail.date)],
+          [t("grvDoc.status"), detail.status === "approved"
+            ? <Pill tone="accent">{t("payments.approved")}</Pill>
+            : <Pill tone="warning">{t("payments.pending")}</Pill>],
+          [t("grvDoc.amountCredited"), <span key="c" className="tabular-nums">{formatAed(detail.credit)}</span>],
+          [t("grvDoc.productsValue"), <span key="v" className="tabular-nums">{formatAed(detail.linesValue)}</span>],
+          [t("payments.notes"), detail.notes],
+        ]}
+      />
+      <p className="-mt-2.5 text-caption text-secondary">
+        {detail.amount != null ? t("grvDoc.creditBasisAgreed") : t("grvDoc.creditBasisProducts")}
+      </p>
+      <DetailRows
+        title={t("grvDoc.sectionCustomer")}
+        rows={[
+          [t("grvDoc.customerName"), detail.customer.name || dash],
+          [t("grvDoc.customerCode"), detail.customer.code],
+          [t("grvDoc.customerPhone"), phoneLink(detail.customer.phone)],
+          [t("grvDoc.address"), detail.customer.address],
+          [t("grvDoc.district"), detail.customer.district],
+          [t("grvDoc.trn"), detail.customer.vatNumber],
+        ]}
+      />
+      <DetailRows
+        title={t("grvDoc.sectionPeople")}
+        rows={[
+          [t("grvDoc.salesman"), detail.salesman?.name || dash],
+          [t("documents.salesmanNo"), phoneLink(detail.salesman?.phone ?? "")],
+          [t("grvDoc.raisedBy"), detail.raisedBy?.name || dash],
+          [t("grvDoc.raisedByNo"), phoneLink(detail.raisedBy?.phone ?? "")],
+          [t("grvDoc.approvedBy"), detail.approvedBy?.name || (detail.status === "approved" ? dash : t("payments.pending"))],
+        ]}
+      />
+      {detail.payment && (
+        <DetailRows
+          title={t("grvDoc.sectionCollection")}
+          rows={[
+            [t("grvDoc.collectionDate"), date(detail.payment.date)],
+            [t("grvDoc.collectionAmount"), <span key="a" className="tabular-nums">{formatAed(detail.payment.amount)}</span>],
+            [t("grvDoc.receiptNo"), detail.payment.receiptNumber],
+            [t("grvDoc.creditNote"), detail.payment.creditNote],
+          ]}
+        />
+      )}
+      {showLines && (
+        <section>
+          <h3 className="text-caption font-semibold uppercase tracking-wide text-secondary mb-1.5">{t("payments.returnedItems")}</h3>
+          {detail.lines.length === 0 ? (
+            <div className="text-caption text-secondary">{t("payments.noItemsOnReturn")}</div>
+          ) : (
+            <div className="border border-hairline rounded-card overflow-x-auto">
+              <table className="w-full text-subhead">
+                <thead className="bg-canvas text-caption text-secondary">
+                  <tr>
+                    <th className="text-start font-semibold px-3 py-2">{t("documents.sku")}</th>
+                    <th className="text-start font-semibold px-3 py-2">{t("documents.columnDescription")}</th>
+                    <th className="text-end font-semibold px-3 py-2">{t("documents.columnQty")}</th>
+                    <th className="text-end font-semibold px-3 py-2">{t("grvDoc.columnValueEach")}</th>
+                    <th className="text-end font-semibold px-3 py-2">{t("grvDoc.columnValue")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-hairline">
+                  {detail.lines.map((l, i) => (
+                    <tr key={`${l.productId}-${i}`}>
+                      <td className="px-3 py-2 tabular-nums whitespace-nowrap">{l.sku || dash}</td>
+                      <td className="px-3 py-2">{l.name || l.productId}</td>
+                      <td className="px-3 py-2 text-end tabular-nums">{l.qty}</td>
+                      <td className="px-3 py-2 text-end tabular-nums whitespace-nowrap">{formatAed(l.unitValue)}</td>
+                      <td className="px-3 py-2 text-end tabular-nums whitespace-nowrap">{formatAed(l.value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t border-hairline font-semibold">
+                  <tr>
+                    <td className="px-3 py-2" colSpan={4}>{t("grvDoc.productsValue")}</td>
+                    <td className="px-3 py-2 text-end tabular-nums whitespace-nowrap">{formatAed(detail.linesValue)}</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2" colSpan={4}>{t("grvDoc.amountCredited")}</td>
+                    <td className="px-3 py-2 text-end tabular-nums whitespace-nowrap">{formatAed(detail.credit)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function useGrvDetail(grvId: string) {
+  const [detail, setDetail] = useState<GrvDetail | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetchGrvDetail(supabaseBrowser(), grvId)
+      .then((d) => { if (!cancelled) { setDetail(d); setFailed(!d); } })
+      .catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, [grvId]);
+  return { detail, failed };
+}
+
+function DetailsSkeleton() {
+  return (
+    <div className="space-y-2 mb-4">
+      <div className="skeleton h-24 rounded-card" />
+      <div className="skeleton h-24 rounded-card" />
+    </div>
+  );
+}
+
 /**
  * Opening a return: the edit sheet for whoever may change it (a manager
  * always; whoever raised it while it is pending), the read-only list for
@@ -161,34 +346,26 @@ export function GrvSheet({
 }
 
 function GrvItemsSheet({ grv, onClose }: { grv: GrvRow; onClose: () => void }) {
-  const [items, setItems] = useState<Awaited<ReturnType<typeof fetchGrvItems>> | null>(null);
-
-  useEffect(() => {
-    fetchGrvItems(supabaseBrowser(), grv.id).then(setItems);
-  }, [grv.id]);
+  const { detail, failed } = useGrvDetail(grv.id);
 
   return (
     <Sheet
       open
       onClose={onClose}
       title={t("payments.returnTitle", { name: grv.customer?.name ?? t("common.notSet") })}
-      footer={<GrvExportLink label={t("payments.grvExportExcel")} grvId={grv.id} />}
+      footer={
+        <>
+          <GrvPdfLink grvId={grv.id} />
+          <GrvExportLink label={t("payments.grvExportExcel")} grvId={grv.id} />
+        </>
+      }
     >
-      {!items ? (
-        <div className="text-secondary text-subhead py-10 text-center">{t("common.loading")}</div>
-      ) : items.length === 0 ? (
-        <div className="text-secondary text-subhead py-10 text-center">{t("payments.noItemsOnReturn")}</div>
+      {detail ? (
+        <GrvDetails detail={detail} showLines />
+      ) : failed ? (
+        <div className="text-secondary text-subhead py-10 text-center">{t("grvDoc.loadFailed")}</div>
       ) : (
-        <div className="border border-hairline rounded-card divide-y divide-hairline">
-          {items.map((it) => (
-            <div key={it.id} className="px-3.5 py-2.5 flex items-center justify-between text-subhead">
-              <span>{it.name ?? it.product_id}</span>
-              <span className="tabular-nums text-secondary">
-                {t("payments.qty")} {it.qty} · {formatAed(it.unit_value * it.qty)}
-              </span>
-            </div>
-          ))}
-        </div>
+        <DetailsSkeleton />
       )}
     </Sheet>
   );
@@ -220,6 +397,7 @@ function GrvEditSheet({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isManager = user.role === "manager" || user.role === "admin";
+  const { detail, failed: detailFailed } = useGrvDetail(grv.id);
 
   useEffect(() => {
     fetchGrvItems(supabaseBrowser(), grv.id).then((items) =>
@@ -280,6 +458,7 @@ function GrvEditSheet({
       title={t("payments.returnTitle", { name: grv.customer?.name ?? t("common.notSet") })}
       footer={
         <>
+          <GrvPdfLink grvId={grv.id} />
           <GrvExportLink label={t("payments.grvExportExcel")} grvId={grv.id} />
           <Button tier="plain" disabled={busy || !lines} onClick={save}>
             {busy ? t("common.saving") : t("common.save")}
@@ -292,13 +471,7 @@ function GrvEditSheet({
         </>
       }
     >
-      <div className="flex items-center justify-between p-3 rounded-card bg-canvas mb-3">
-        <div className="font-medium text-subhead">
-          {grv.customer?.name ?? t("common.notSet")}{" "}
-          {grv.customer?.code && <span className="text-caption text-secondary">({grv.customer.code})</span>}
-        </div>
-        {grv.status === "approved" ? <Pill tone="accent">{t("payments.approved")}</Pill> : <Pill tone="warning">{t("payments.pending")}</Pill>}
-      </div>
+      {detail ? <GrvDetails detail={detail} showLines={false} /> : !detailFailed && <DetailsSkeleton />}
       {!isManager && <p className="text-caption text-secondary mb-3">{t("payments.grvOwnEditHint")}</p>}
 
       <Label>{t("payments.grvCreditAmount")}</Label>

@@ -748,3 +748,152 @@ export async function fetchGrvExport(supabase: SupabaseClient, grvId?: string, p
   }
   return [...byCustomer.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
+
+export interface GrvDetailPerson {
+  name: string;
+  phone: string;
+}
+
+/**
+ * Everything one return carries, laid out the way an invoice is: who the
+ * customer is, their salesman, who raised and approved it, the collection it
+ * was claimed on, and every product (owner, 2026-12-11: "add details for the
+ * return invoices and returns (GRV), similar to invoice details, salesman -
+ * customer details... everything"). Read through the caller's own session —
+ * the GRV sheet in the browser and the return invoice PDF on the server.
+ */
+export interface GrvDetail {
+  id: string;
+  label: string;
+  grvNumber: number | null;
+  date: string;
+  status: string;
+  notes: string;
+  /** The agreed credit (VAT included), or null when it is valued from the lines. */
+  amount: number | null;
+  linesValue: number;
+  credit: number;
+  customer: {
+    name: string;
+    code: string;
+    phone: string;
+    address: string;
+    district: string;
+    vatNumber: string;
+  };
+  salesman: GrvDetailPerson | null;
+  raisedBy: GrvDetailPerson | null;
+  approvedBy: GrvDetailPerson | null;
+  payment: { date: string; amount: number; receiptNumber: string; creditNote: string } | null;
+  lines: (GrvExportLine & { productId: string })[];
+}
+
+// users.phone is not on every database yet; the names still print without it.
+async function fetchPeople(supabase: SupabaseClient, ids: string[]): Promise<Map<string, GrvDetailPerson>> {
+  if (ids.length === 0) return new Map();
+  type Row = { id: string; full_name: string | null; phone?: string | null };
+  let rows: Row[] = [];
+  const withPhone = await supabase.from("users").select("id, full_name, phone").in("id", ids);
+  if (!withPhone.error) rows = (withPhone.data ?? []) as Row[];
+  else {
+    const plain = await supabase.from("users").select("id, full_name").in("id", ids);
+    rows = (plain.data ?? []) as Row[];
+  }
+  return new Map(rows.map((u) => [u.id, { name: u.full_name ?? "", phone: u.phone ?? "" }]));
+}
+
+export async function fetchGrvDetail(supabase: SupabaseClient, grvId: string): Promise<GrvDetail | null> {
+  const read = async (columns: string) => {
+    const { data, error } = await supabase.from("grv_returns").select(columns).eq("id", grvId).maybeSingle();
+    if (error) throw error;
+    return data as unknown as GrvReturn | null;
+  };
+  const grv = await read(NUMBERED_COLUMNS)
+    .catch(() => read(COLUMNS))
+    .catch(() => read(BASE_COLUMNS));
+  if (!grv) return null;
+
+  type CustomerRow = Pick<Customer, "id" | "name" | "code" | "phone" | "address" | "district" | "vat_number" | "salesman_id">;
+  const [{ data: customer }, items] = await Promise.all([
+    supabase
+      .from("customers")
+      .select("id, name, code, phone, address, district, vat_number, salesman_id")
+      .eq("id", grv.customer_id)
+      .maybeSingle(),
+    fetchItemsOfGrvs(supabase, [grv.id]),
+  ]);
+  const c = customer as CustomerRow | null;
+
+  const productIds = [...new Set(items.map((it) => it.product_id))];
+  const personIds = [...new Set([grv.submitted_by, grv.approved_by, c?.salesman_id].filter(Boolean) as string[])];
+  const paymentRead = async () => {
+    if (!grv.payment_id) return null;
+    type PaymentRow = { created_at: string; amount: number; receipt_number?: string | null; credit_note_number?: number | null };
+    const full = await supabase
+      .from("payments")
+      .select("created_at, amount, receipt_number, credit_note_number")
+      .eq("id", grv.payment_id)
+      .maybeSingle();
+    if (!full.error) return full.data as PaymentRow | null;
+    const plain = await supabase.from("payments").select("created_at, amount").eq("id", grv.payment_id).maybeSingle();
+    return plain.data as PaymentRow | null;
+  };
+  const [products, people, payment] = await Promise.all([
+    productIds.length
+      ? fetchAllForIds<{ id: string; sku: string | null; description: string | null }>(
+          productIds,
+          (chunk, from, to) =>
+            supabase.from("products").select("id, sku, description").in("id", chunk).order("id").range(from, to) as never
+        ).catch(() => [])
+      : Promise.resolve([]),
+    fetchPeople(supabase, personIds),
+    paymentRead().catch(() => null),
+  ]);
+  const productById = new Map(products.map((p) => [p.id, p]));
+  const lines = items
+    .map((it) => {
+      const p = productById.get(it.product_id);
+      return {
+        productId: it.product_id,
+        sku: p?.sku ?? "",
+        name: p?.description ?? "",
+        qty: it.qty,
+        unitValue: money(it.unit_value),
+        value: money(it.qty * it.unit_value),
+      };
+    })
+    .sort((a, b) => a.sku.localeCompare(b.sku, undefined, { numeric: true }));
+  const linesValue = money(lines.reduce((sum, l) => sum + l.qty * l.unitValue, 0));
+
+  return {
+    id: grv.id,
+    label: grvLabel(grv.grv_number),
+    grvNumber: grv.grv_number ?? null,
+    date: grv.created_at,
+    status: grv.status,
+    notes: grv.notes ?? "",
+    amount: grv.amount != null ? money(grv.amount) : null,
+    linesValue,
+    credit: grvCredit(grv.amount, linesValue),
+    customer: {
+      name: c?.name ?? "",
+      code: c?.code ?? "",
+      phone: c?.phone ?? "",
+      address: c?.address ?? "",
+      district: c?.district ?? "",
+      vatNumber: c?.vat_number ?? "",
+    },
+    salesman: (c?.salesman_id && people.get(c.salesman_id)) || null,
+    raisedBy: people.get(grv.submitted_by) ?? null,
+    approvedBy: (grv.approved_by && people.get(grv.approved_by)) || null,
+    payment: payment
+      ? {
+          date: payment.created_at,
+          amount: money(payment.amount),
+          receiptNumber: payment.receipt_number ?? "",
+          creditNote: payment.credit_note_number != null ? `CN${payment.credit_note_number}` : "",
+        }
+      : null,
+    lines,
+  };
+}

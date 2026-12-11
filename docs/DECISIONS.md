@@ -6443,3 +6443,35 @@ confirmed), and the file now refuses to run anywhere that is not the billing
 database. Proven on PGlite (30 checks incl. wrong-database
 refusal) before running. Rejected: policies of `true` for any signed-in user,
 as RUN-ME-13 used — that would still let a stray Auth account rewrite prices.
+
+## 2026-12-11 — Goods returns (GRV) show their full details, and print as a return invoice
+
+2026-12-11 — Owner: "add details for the return invoices and returns (GRV)
+similar to invoice details, salesman - customer details... everything".
+- Read as: an open return (Payments → Returns, Reports → GRV — both open
+  `GrvSheet`) now shows what an invoice shows, and a return prints as a
+  document shaped like the tax invoice. A GRV is the app's return document
+  (the credit note against the customer), so "return invoice" is taken to be
+  that print, not a new kind of record.
+- In the sheet (`GrvDetails`, data from `fetchGrvDetail` in
+  lib/queries/grv.ts): Return — GRV no., date, status, amount credited,
+  products value, note, and whether the credit is the agreed amount (VAT
+  included) or valued from the products; Customer — name, code, phone,
+  address, district, TRN; Salesman & approvals — the customer's salesman and
+  number, who raised it and their number, who approved it; Claimed on
+  collection — date, amount, receipt no., CN (only when the return was raised
+  while collecting); Returned items — SKU, description, qty, value each,
+  value, with totals. While the products are being edited the table is left
+  out (the editor below is the list).
+- The print (`app/api/grv/pdf`, `lib/pdf/grv.ts`): the invoice letterhead
+  titled "RETURN INVOICE (GRV)", "Returned By" box with the customer and
+  TRN, a box of Cust No / GRV No. / GRV Date / Status / Receipt No., the
+  invoice's salesman row (Salesman Name, Salesman No., Raised By, Raised By
+  No., Approved By, Credit Note), the products, Products value and Amount
+  credited, the amount in words, note, signatures, brand strip. Opened from
+  a PDF button on every Returns / Reports → GRV row and in the open return.
+  Read through the caller's session, like the Excel export.
+- Not split into VAT lines: a return's credit is one agreed figure VAT
+  included (or the products' value for older returns), and no stored figure
+  says how much of it is VAT, so none is invented.
+- Phone / iPad / Mac: owed in the same change (see the iOS commit).

@@ -8,7 +8,7 @@ import { fetchCustomers } from "@/lib/queries/customers";
 import { fetchBalanceSheet, fetchStockSnapshot, type BalanceSheet, type StockSnapshotRow } from "@/lib/queries/reports";
 import { fetchLeaderboard, type LeaderboardEntry } from "@/lib/queries/sales";
 import { fetchGrvs, fetchGrvProductReport, grvLabel, type GrvRow, type GrvProductRow } from "@/lib/queries/grv";
-import { GrvSheet, GrvExportLink } from "@/components/payments/GrvSection";
+import { GrvSheet, GrvExportLink, GrvPdfLink } from "@/components/payments/GrvSection";
 import type { AppUser } from "@/lib/types/db";
 import { fetchPurchases, type PurchaseRow } from "@/lib/queries/purchases";
 import { formatAed } from "@/lib/money";
@@ -542,6 +542,7 @@ function GrvTab({ user, range }: { user: AppUser; range: SaleRange }) {
               </div>
             </button>
             <div className="flex items-center gap-3 shrink-0">
+              <GrvPdfLink grvId={g.id} iconOnly />
               <span className="text-subhead tabular-nums">{formatAed(g.creditValue)}</span>
               <Pill tone={g.status === "approved" ? "accent" : "warning"}>{g.status}</Pill>
               <Button tier="plain" onClick={() => setViewingId(g.id)}>{t("common.edit")}</Button>

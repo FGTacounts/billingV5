@@ -87,7 +87,11 @@ async function fetchSalesmen(supabase: SupabaseClient, ids: string[]): Promise<a
   if (!salesmanPhoneMissing) {
     const { data, error } = await supabase.from("users").select("id, full_name, phone").in("id", ids);
     if (!error) return data ?? [];
-    salesmanPhoneMissing = true;
+    // Only a missing `phone` column is remembered. Any other failure (a
+    // timeout, a dropped connection) used to switch the number off for the
+    // life of the server, so every invoice after one bad moment printed an
+    // empty "Salesman No." until the next deploy.
+    if (error.code === "42703" && /phone/.test(error.message ?? "")) salesmanPhoneMissing = true;
   }
   const { data: fallback } = await supabase.from("users").select("id, full_name").in("id", ids);
   return fallback ?? [];

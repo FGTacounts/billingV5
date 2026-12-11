@@ -6474,4 +6474,8 @@ similar to invoice details, salesman - customer details... everything".
 - Not split into VAT lines: a return's credit is one agreed figure VAT
   included (or the products' value for older returns), and no stored figure
   says how much of it is VAT, so none is invented.
-- Phone / iPad / Mac: owed in the same change (see the iOS commit).
+- Phone / iPad / Mac (iOS commit a38a5ab): the same sections in the open
+  return, the PDF button there and on every Returns / Reports → GRV row.
+  The app downloads the web's PDF and hands it to the share sheet (as the
+  Excel export does) instead of opening a tab; returned items are rows, not
+  a five-column table, to fit the phone.

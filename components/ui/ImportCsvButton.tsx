@@ -74,40 +74,91 @@ export default function ImportCsvButton({
     message: string;
   } | null>(null);
 
+  // Rows go in batches. One request carrying a whole catalogue could be
+  // refused by Vercel before the route even ran (request bodies over 4.5 MB)
+  // or run out of time, and both came back as a page that is not JSON, so
+  // the toast could only say "Import failed" (2026-12-12, "Keep my current
+  // stock"). Each batch is a complete import on its own: the route reads,
+  // checks and writes just those SKUs.
+  const BATCH = 300;
+
+  // A reply that is not JSON (a Vercel error page) still gets a reason.
+  async function readReply(res: Response): Promise<Record<string, unknown>> {
+    const text = await res.text();
+    try {
+      return JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      const why =
+        res.status === 413
+          ? "the file is too large to send in one go"
+          : res.status === 504
+          ? "the server took too long"
+          : `server answered ${res.status}`;
+      return { error: `${t("ui.importFailed")}: ${why}.` };
+    }
+  }
+
   async function send(rows: Record<string, unknown>[], stockMode?: string, confirmed = false) {
     setBusy(true);
     setConfirming(null);
+    let count = 0;
+    let created = 0;
+    let updated = 0;
+    let counted = false;
+    const notes: string[] = [];
+    let done = 0;
     try {
-      const body: Record<string, unknown> = stockMode ? { rows, stockMode } : { rows };
-      if (confirmed) body.confirmed = true;
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (res.status === 409 && data.needsConfirmation) {
-        setConfirming({ rows, stockMode, message: data.error ?? t("ui.importFailed") });
-        return;
+      for (; done < rows.length; done += BATCH) {
+        const batch = rows.slice(done, done + BATCH);
+        const body: Record<string, unknown> = stockMode ? { rows: batch, stockMode } : { rows: batch };
+        if (confirmed) body.confirmed = true;
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await readReply(res);
+        if (res.status === 409 && data.needsConfirmation) {
+          // Asked about this batch: the yes covers it and every batch after
+          // it. The batches already written stay written.
+          if (done > 0) onImported();
+          setConfirming({
+            rows: rows.slice(done),
+            stockMode,
+            message: (data.error as string) ?? t("ui.importFailed"),
+          });
+          return;
+        }
+        if (!res.ok) throw new Error((data.error as string) ?? t("ui.importFailed"));
+        count += Number(data.count ?? 0);
+        if (data.updated != null && data.created != null) {
+          counted = true;
+          created += Number(data.created);
+          updated += Number(data.updated);
+        }
+        // A route can add a sentence of its own — what it skipped and why —
+        // which is worth more than the count on its own.
+        if (typeof data.note === "string" && data.note) notes.push(data.note);
       }
-      if (!res.ok) throw new Error(data.error ?? t("ui.importFailed"));
       onImported();
-      const detail =
-        data.updated != null && data.created != null
-          ? ` ${t("ui.importCounts", { created: data.created, updated: data.updated })}`
-          : "";
-      // A route can add a sentence of its own — what it skipped and why —
-      // which is worth more than the count on its own.
-      const note = typeof data.note === "string" && data.note ? ` ${data.note}` : "";
+      const detail = counted ? ` ${t("ui.importCounts", { created, updated })}` : "";
+      const note = notes.length > 0 ? ` ${notes.join(" ")}` : "";
       toast.success(
         `${t("ui.importedCount", {
-          count: data.count,
-          unit: `${unit}${data.count === 1 ? "" : "s"}`,
+          count,
+          unit: `${unit}${count === 1 ? "" : "s"}`,
           detail,
         })}${note}`
       );
     } catch (e) {
-      toast.error(friendlyError(e, t("ui.importFailed")));
+      if (done > 0) onImported();
+      // Say what went wrong even when it is not a sentence friendlyError
+      // recognises — "Import failed" alone left nothing to go on.
+      const raw = e instanceof Error ? e.message : String(e);
+      const friendly = friendlyError(e, "");
+      let msg = friendly || (raw ? `${t("ui.importFailed")}: ${raw.slice(0, 200)}` : t("ui.importFailed"));
+      if (done > 0) msg += ` (${t("ui.importCounts", { created, updated })})`;
+      toast.error(msg);
     } finally {
       setBusy(false);
       setPending(null);

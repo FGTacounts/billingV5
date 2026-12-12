@@ -8,6 +8,10 @@ import { cleanDashPlaceholder, dedupeSkus } from "@/lib/importAliases";
 import { hasCost, listSkus, noCostVerdict } from "@/lib/articleCost";
 
 export const runtime = "nodejs";
+// A sheet now arrives in batches (ImportCsvButton), but each batch still
+// reads, writes and links; the default limit cut long ones off with a page
+// that is not JSON, which reached the owner as a bare "Import failed".
+export const maxDuration = 60;
 
 // Raw row shape as parsed from the uploaded sheet — header names vary by
 // source (§Products: "support for all kinds of spreadsheet formats"), so
@@ -80,6 +84,17 @@ const OVERRIDE_COLS = ["vac_override", "vac_china_override", "stock_arrival_date
 // a sheet of SKUs and new stock counts must not reset every price to zero.
 // (Stock already worked this way; the rest of the columns now do too.)
 export async function POST(req: NextRequest) {
+  // Anything thrown below comes back as JSON with its message, so the toast
+  // can say what happened instead of "Import failed".
+  try {
+    return await importProducts(req);
+  } catch (e) {
+    console.error("products/import", e);
+    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  }
+}
+
+async function importProducts(req: NextRequest) {
   const user = await getAppUser();
   if (!user || (user.role !== "manager" && user.role !== "admin")) {
     return NextResponse.json({ error: t("common.managerAccessRequired") }, { status: 403 });

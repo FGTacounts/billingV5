@@ -6479,3 +6479,21 @@ similar to invoice details, salesman - customer details... everything".
   The app downloads the web's PDF and hands it to the share sheet (as the
   Excel export does) instead of opening a tab; returned items are rows, not
   a five-column table, to fit the phone.
+
+## 2026-12-12 — Product import with "Keep my current stock" failed
+
+Owner: "unable to import sheet with keep my current stock" (toast: "Import
+failed", nothing else).
+
+- The toast hid the cause: a reply that was not JSON (a Vercel error page —
+  body over 4.5 MB, or the function timing out) or a technical database
+  message both fell back to the bare "Import failed". The billing project's
+  logs were not reachable from here, so the exact cause was not seen.
+- The sheet now goes to `/api/products/import` in batches of 300 rows
+  (`components/ui/ImportCsvButton.tsx`). Each batch is a whole import of its
+  own SKUs; counts and notes are added up into one toast. If a batch needs
+  the admin's "import anyway" (no cost), the yes covers that batch and the
+  rest; batches already written stay written.
+- The route has `maxDuration = 60`, and anything it throws comes back as JSON.
+- A failure now says why: "Import failed: <reason>", with the counts already
+  written when it stopped part-way.

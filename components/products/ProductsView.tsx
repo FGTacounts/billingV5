@@ -754,7 +754,7 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
                   <Fragment key={p.id}>
                     <tr
                       className="border-b border-hairline last:border-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] cursor-pointer"
-                      onClick={() => (selecting ? toggleSelected(p.id) : toggleExpand(p))}
+                      onClick={() => (selecting ? toggleSelected(p.id) : openDetail(p))}
                     >
                       {selecting && (
                         <td className="ps-4 py-3">

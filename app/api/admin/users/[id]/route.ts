@@ -11,7 +11,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json({ error: t("common.managerAccessRequired") }, { status: 403 });
   }
 
-  const { name, role, active, password } = await req.json();
+  const { name, role, active, password, phone } = await req.json();
 
   // Self-protection: don't let a Manager/Admin lock themselves out by
   // deactivating their own account or demoting themselves to a role
@@ -52,6 +52,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (Object.keys(patch).length) {
     const { error } = await admin.from("users").update(patch).eq("id", params.id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  // Phone on its own write: on a database without the column it is refused
+  // with a clear message, after the name/role/active change above has saved.
+  if (typeof phone === "string") {
+    const { error } = await admin.from("users").update({ phone: phone.trim() || null }).eq("id", params.id);
+    if (error) {
+      const missing = error.code === "42703" || /phone/.test(error.message ?? "");
+      return NextResponse.json({ error: missing ? t("settings.phoneColumnMissing") : error.message }, { status: 400 });
+    }
   }
 
   if (password) {

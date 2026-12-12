@@ -1039,7 +1039,11 @@ function UsersTab({ currentUser }: { currentUser: AppUser }) {
       .from("users")
       .select("id, auth_user_id, username, full_name, role, email, is_active, created_at, updated_at")
       .order("full_name");
-    setUsers((data as AppUser[]) ?? []);
+    // Phone numbers (printed as "Salesman No." on invoices) are read on their
+    // own, so a database without the phone column still lists everyone.
+    const { data: phones } = await supabase.from("users").select("id, phone");
+    const phoneById = new Map((phones ?? []).map((p: { id: string; phone: string | null }) => [p.id, p.phone]));
+    setUsers(((data as AppUser[]) ?? []).map((u) => ({ ...u, phone: phoneById.get(u.id) ?? null })));
 
     const probe = await supabase.from("users").select("monthly_target").limit(1);
     setTargetsSupported(!probe.error);
@@ -1127,7 +1131,10 @@ function UsersTab({ currentUser }: { currentUser: AppUser }) {
           <div className="w-full flex items-center justify-between gap-3 px-4 py-3">
             <button onClick={() => setEditing(u)} className="flex-1 min-w-0 text-left">
               <div className="text-subhead font-medium truncate">{u.full_name}</div>
-              <div className="text-caption text-secondary truncate">{t("settings.userHandleRole", { username: u.username, role: u.role })}</div>
+              <div className="text-caption text-secondary truncate">
+                {t("settings.userHandleRole", { username: u.username, role: u.role })}
+                {u.phone ? ` · ${u.phone}` : ""}
+              </div>
             </button>
             {targetsSupported && u.role === "salesman" && (
               <label className="flex items-center gap-2 shrink-0">
@@ -1231,6 +1238,7 @@ function UserEditor({
   const [role, setRole] = useState(user?.role ?? "salesman");
   const [active, setActive] = useState(user?.is_active ?? true);
   const [password, setPassword] = useState("");
+  const [phone, setPhone] = useState(user?.phone ?? "");
   // Admin is above Manager (§Global) — a Manager can view but not edit an
   // existing Admin's account, and can't grant Admin access to anyone.
   const targetIsAdmin = user?.role === "admin";
@@ -1248,7 +1256,7 @@ function UserEditor({
         const res = await fetch(`/api/admin/users/${user.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, role, active, password: password || undefined }),
+          body: JSON.stringify({ name, role, active, password: password || undefined, phone: phone.trim() }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
@@ -1256,10 +1264,11 @@ function UserEditor({
         const res = await fetch("/api/admin/users", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, name, password, role }),
+          body: JSON.stringify({ username, name, password, role, phone: phone.trim() }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
+        if (data.warning) toast.error(data.warning);
       }
       onSaved();
     } catch (e) {
@@ -1337,6 +1346,16 @@ function UserEditor({
         <option value="warehouse">{t("nav.role.warehouse")}</option>
         {(isCallerAdmin || targetIsAdmin) && <option value="admin">{t("nav.role.admin")}</option>}
       </select>
+      {/* Printed as "Salesman No." on this person's invoices. */}
+      <Label>{t("settings.phone")}</Label>
+      <TextInput
+        type="tel"
+        inputMode="tel"
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        placeholder={t("settings.phonePlaceholder")}
+        disabled={readOnly}
+      />
       <Label>{user ? t("settings.resetPassword") : t("settings.password")}</Label>
       <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={readOnly} />
       {user && !isSelf && (

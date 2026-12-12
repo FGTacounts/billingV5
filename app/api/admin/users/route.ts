@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: t("common.managerAccessRequired") }, { status: 403 });
   }
 
-  const { username, name, password, role } = await req.json();
+  const { username, name, password, role, phone } = await req.json();
   if (!username || !name || !password || !role) {
     return NextResponse.json({ error: t("settings.userFieldsRequired") }, { status: 400 });
   }
@@ -63,6 +63,15 @@ export async function POST(req: NextRequest) {
   if (rowErr) {
     await admin.auth.admin.deleteUser(authUser.user.id);
     return NextResponse.json({ error: rowErr.message }, { status: 400 });
+  }
+
+  // Saved after the account exists, so a database without the phone column
+  // still creates the user; the number can be added once it has the column.
+  if (typeof phone === "string" && phone.trim()) {
+    const { error: phoneErr } = await admin.from("users").update({ phone: phone.trim() }).eq("id", row.id);
+    if (phoneErr) {
+      return NextResponse.json({ user: row, warning: t("settings.phoneColumnMissing") });
+    }
   }
 
   return NextResponse.json({ user: row });

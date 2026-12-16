@@ -6497,3 +6497,24 @@ failed", nothing else).
 - The route has `maxDuration = 60`, and anything it throws comes back as JSON.
 - A failure now says why: "Import failed: <reason>", with the counts already
   written when it stopped part-way.
+
+## 2026-12-16 — New order (app): typed articles not found; no category chips on the add row
+
+Owner (iPad photo of a new order, "431" typed in the add row, nothing listed):
+"the article not showing when typed. also remove the category cards that are
+in the new article line".
+- Cause: the app's new-order search read `dataCache.articles` first — a copy
+  (articles.json) written only when a manager imports or pastes products on
+  that device — and the normal sync's list only when that copy was empty.
+  Any article added since the last on-device import (e.g. on the web) could
+  never be found by typing. A category chip left selected also narrowed the
+  search to that category.
+- Now the synced list (`sheetsManager`) comes first and the copy is only the
+  fallback before the first sync, for articles AND customers, in New order and
+  everywhere else with the same pattern (salesman orders, warehouse pick,
+  AI scan, salesman catalogue, photo browser).
+- The category chip row under the add-article field is removed; typing
+  (SKU, description or category) is the way to find an article there. The
+  separate article picker sheet and Products keep their chips.
+- Web: unchanged — NewOrderSheet already searches the live database and has
+  no chips. iPhone / iPad / Mac: one Swift change, iOS commit d704d72.

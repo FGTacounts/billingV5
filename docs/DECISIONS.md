@@ -6529,3 +6529,19 @@ key). Both routes now write shelf counts with `supabaseAdmin()` after their
 role check. Overseas orders still go through `order_warehouse_stock_move`.
 The app's OrderTrash swallows the same failed stock write silently (owed:
 check whether app deletes leave stock off the shelf).
+
+2026-12-17 — Same screen, follow-up. Owner: "once billed some more items,
+the final new item can't be seen".
+- The add row and its matches sit under the last line. With several lines
+  they were low on the page and the keyboard covered the matches; each line
+  added pushed them further down. The old scroll-into-view ran in the same
+  update that opened the matches (and before the keyboard rose), so it was
+  overridden.
+- Now the page scrolls the table's bottom (add row, plus the matches when
+  open) into view about a third of a second later — after the keyboard and
+  layout settle — when the field is focused, something is typed, the + list
+  opens, or a line is added. Removing a line does not move the page.
+- Checked on the iPad simulator with 14 lines and a window cut to the
+  keyboard's height: focusing the field brought it from off-screen to the
+  bottom edge. Not checked on a signed-in device. iOS commit 4297725.
+- Web: unchanged (a browser page scrolls a focused field itself).

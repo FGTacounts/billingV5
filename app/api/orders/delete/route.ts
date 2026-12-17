@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppUser } from "@/lib/auth";
 import { supabaseCaller } from "@/lib/supabase/server";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { t } from "@/lib/i18n";
 import { moveOverseasOrderStock, orderStockWarehouse } from "@/lib/orders-server";
 
@@ -81,8 +82,14 @@ export async function POST(req: NextRequest) {
       if (!it.product_id || qty <= 0) continue;
       qtyByProduct.set(it.product_id, (qtyByProduct.get(it.product_id) ?? 0) + qty);
     }
+    // Shelf counts are written with the server key, as on every other stock
+    // route (products/stock, link-stock): the database refuses a manager's
+    // own session a write to products, which made deleting an approved
+    // invoice fail with "You don't have permission to do that." Only a
+    // manager or admin reaches this point with stock to move.
+    const stockDb = supabaseAdmin();
     for (const [productId, qty] of qtyByProduct) {
-      const { data: product } = await supabase
+      const { data: product } = await stockDb
         .from("products")
         .select("stock_on_hand")
         .eq("id", productId)
@@ -90,7 +97,7 @@ export async function POST(req: NextRequest) {
       // No count kept for this article: approval took nothing off, so there
       // is nothing to put back (and writing one would invent a count).
       if (!product || product.stock_on_hand == null) continue;
-      const { error: stockErr } = await supabase
+      const { error: stockErr } = await stockDb
         .from("products")
         .update({ stock_on_hand: product.stock_on_hand + qty })
         .eq("id", productId);

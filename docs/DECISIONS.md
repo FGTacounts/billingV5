@@ -6518,3 +6518,14 @@ in the new article line".
   separate article picker sheet and Products keep their chips.
 - Web: unchanged — NewOrderSheet already searches the live database and has
   no chips. iPhone / iPad / Mac: one Swift change, iOS commit d704d72.
+
+## 2026-12-17 — Manager deleting an approved invoice: "You don't have permission"
+
+Owner: managers get "not authorized" when deleting an invoice on the website.
+Deleting an approved/delivered invoice puts its stock back; the delete and
+restore routes wrote `products.stock_on_hand` with the manager's own session,
+which the database refuses (every other stock route already uses the server
+key). Both routes now write shelf counts with `supabaseAdmin()` after their
+role check. Overseas orders still go through `order_warehouse_stock_move`.
+The app's OrderTrash swallows the same failed stock write silently (owed:
+check whether app deletes leave stock off the shelf).

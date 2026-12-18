@@ -2119,6 +2119,20 @@ export const en = {
   "countryStock.orderFrom": "From {place}",
   "countryStock.overseasOrder": "another country",
   "countryStock.ordersManagerOnly": "Only a manager can make an order from another country.",
+  // receive stock, average cost (RUN-ME-56)
+  "receiveStock.title": "Receive stock",
+  "receiveStock.hint": "New stock arriving. The stock goes up and the cost becomes the average of what is on the shelf and what arrived.",
+  "receiveStock.open": "Receive stock",
+  "receiveStock.qty": "Quantity received",
+  "receiveStock.unitCost": "Cost per piece (AED)",
+  "receiveStock.date": "Date received",
+  "receiveStock.preview": "New stock {qty} · new cost {cost}",
+  "receiveStock.confirm": "Receive",
+  "receiveStock.done": "Received {qty}. Stock {stock}, cost {cost}.",
+  "receiveStock.qtyInvalid": "Enter a whole number of 1 or more.",
+  "receiveStock.costInvalid": "Enter a cost per piece above 0.",
+  "receiveStock.notEnabled": "Receive stock is not switched on yet: run RUN-ME-56 in Supabase.",
+  "receiveStock.failed": "Could not receive the stock.",
 } as const;
 
 export type MessageKey = keyof typeof en;

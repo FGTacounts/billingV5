@@ -23,6 +23,7 @@ import NewOrderSheet from "@/components/orders/NewOrderSheet";
 import DrivePhotoBrowser from "./DrivePhotoBrowser";
 import ProductsSummary from "./ProductsSummary";
 import CountryStock from "./CountryStock";
+import ReceiveStock from "./ReceiveStock";
 import { fetchOverseasTotals } from "@/lib/queries/countryStock";
 import PinnableOptionsButton from "@/components/ui/PinnableOptions";
 import { usePagination, Pagination } from "@/components/ui/Pagination";
@@ -1627,6 +1628,21 @@ function ProductEditor({
               </Button>
             )}
           </div>
+        )}
+
+        {/* Receive stock (RUN-ME-56): stock up, cost becomes the average.
+            Only for a saved product that is not a combo (a combo's stock
+            and cost come from its parts). */}
+        {product && comboReady && !isCombo && (
+          <ReceiveStock
+            productId={product.id}
+            stockOnHand={product.stock_on_hand}
+            cost={product.cost}
+            onReceived={(stock, cost) => {
+              setForm((f) => ({ ...f, stock_on_hand: stock, cost }));
+              onLinksChanged();
+            }}
+          />
         )}
 
         {/* Stock in other countries (RUN-ME-41). Only for a saved product,

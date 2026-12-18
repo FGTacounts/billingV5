@@ -6545,3 +6545,27 @@ the final new item can't be seen".
   keyboard's height: focusing the field brought it from off-screen to the
   bottom edge. Not checked on a signed-in device. iOS commit 4297725.
 - Web: unchanged (a browser page scrolls a focused field itself).
+
+## 2026-12-18 — Receive stock: the cost becomes the weighted average (RUN-ME-56)
+
+Owner: "when a product of cost 100aed is there, and then new stock has arrived
+for 120aed. then which method will be used to calculate the cost?" — then
+"make it automatic average" and "Add Receive stock". Before this, an article
+had one cost that changed only when somebody typed it; GRN rows reached the
+database from outside both apps and moved neither stock nor cost.
+- New database function `receive_stock(product, qty, unit_cost, grn_date)`,
+  managers/admins only, one transaction with the product row locked: cost =
+  (on shelf × cost + qty × unit cost) ÷ (on shelf + qty), to 2 decimals;
+  stock goes up by qty; a `purchases` row is written (landing_cost = unit
+  cost, total_cost = qty × unit cost), so VAC shows it.
+- Shelf at 0, negative or uncounted, or no cost yet: the cost is the unit
+  cost. Not for a combo (its stock and cost come from its parts). UAE stock
+  only. Shared shelves and combos follow through the RUN-ME-18/43 triggers.
+- Sales already made keep the cost they were sold at (RUN-ME-36 snapshot).
+- Web: "Receive stock" in the product editor (components/products/
+  ReceiveStock.tsx, POST /api/products/receive), with the new stock and cost
+  shown before confirming. iPhone/Mac: the same in AddArticleSheet
+  (ReceiveStock.swift). Proven on PGlite: 10 @ 100 + 10 @ 120 → 20 @ 110.
+- Rejected: a trigger on every purchases insert — nothing says whether the
+  stock count was raised before or after, so the average could be wrong.
+- Until RUN-ME-56 is run, the button answers "run RUN-ME-56".

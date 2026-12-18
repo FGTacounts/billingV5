@@ -756,7 +756,7 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
                   <Fragment key={p.id}>
                     <tr
                       className="border-b border-hairline last:border-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] cursor-pointer"
-                      onClick={() => (selecting ? toggleSelected(p.id) : openDetail(p))}
+                      onClick={() => (selecting ? toggleSelected(p.id) : toggleExpand(p))}
                     >
                       {selecting && (
                         <td className="ps-4 py-3">
@@ -1933,9 +1933,11 @@ function ProductDetailSheet({
   const [sharedWith, setSharedWith] = useState<string[]>([]);
   // What a combo is made of (RUN-ME-39), or the combos this product is in.
   const [combo, setCombo] = useState<{ parts: string[]; partOf: string[] }>({ parts: [], partOf: [] });
-  // The sheet shows one photo large and zooms it, so this is the one place
-  // that genuinely wants the original.
+  // Only the zoom viewer gets the original — often several MB straight from
+  // Drive, ~5 s to open a product (owner, 2026-12-18). The sheet shows Drive's
+  // 1024-px rendering, same shape, a fraction of the bytes.
   const photoUrl = `/api/product-photo?sku=${encodeURIComponent(product.sku)}`;
+  const sheetPhotoUrl = `${photoUrl}&w=1024`;
 
   useEffect(() => {
     if (!isManager) return;
@@ -1978,7 +1980,7 @@ function ProductDetailSheet({
         >
           {/* The whole photo, not a crop; tap for the pinch-zoom viewer. */}
           <img
-            src={photoUrl}
+            src={sheetPhotoUrl}
             alt={product.name}
             className="block w-full h-auto max-h-[75vh] object-contain"
             onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}

@@ -1973,14 +1973,14 @@ function ProductDetailSheet({
       >
         <button
           onClick={() => setZoomed(true)}
-          className="relative w-full aspect-square bg-white rounded-card overflow-hidden mb-4 cursor-zoom-in"
+          className="relative block w-full min-h-[120px] bg-white rounded-card overflow-hidden mb-4 cursor-zoom-in"
           aria-label={t("products.zoomImage")}
         >
           {/* The whole photo, not a crop; tap for the pinch-zoom viewer. */}
           <img
             src={photoUrl}
             alt={product.name}
-            className="w-full h-full object-contain"
+            className="block w-full h-auto max-h-[75vh] object-contain"
             onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}
           />
         </button>

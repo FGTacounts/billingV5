@@ -52,35 +52,103 @@ async function isSignedIn(req: NextRequest): Promise<boolean> {
 // Shared stock and combos share a photo (owner, 2026-12-18): a SKU with no
 // photo of its own shows the first one found among the SKUs sharing its
 // stock, then (for a combo, or a SKU on a combo's shelf) its parts'.
+//
+// WHY it is cached (2026-12-18, "image load time is very slow"): most of the
+// catalogue has no photo of its own, and the first version asked Supabase
+// 2–4 questions for EVERY such tile, then looked each candidate up in Drive
+// one after another. A grid of a hundred products was hundreds of round trips.
+// Now the shelf/combo links for the whole catalogue are read once (two small
+// queries) and kept for ten minutes; resolving a tile is then a memory lookup.
+type LinkGraph = {
+  byId: Map<string, { sku: string; group: string | null }>;
+  idBySku: Map<string, string>;
+  byGroup: Map<string, string[]>; // group -> SKUs, sorted
+  partsOf: Map<string, string[]>; // combo id -> part ids
+};
+const LINKS_TTL_MS = 10 * 60 * 1000;
+let links: { graph: LinkGraph; at: number } | null = null;
+let linksInFlight: Promise<LinkGraph> | null = null;
+
+async function readAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build(from, from + 999);
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+async function loadLinkGraph(): Promise<LinkGraph> {
+  const admin = supabaseAdmin();
+  const [products, parts] = await Promise.all([
+    readAll<{ id: string; sku: string; stock_group_id: string | null }>((f, t) =>
+      admin.from("products").select("id, sku, stock_group_id").order("id").range(f, t)
+    ),
+    readAll<{ combo_id: string; part_id: string }>((f, t) =>
+      admin.from("product_combo_parts").select("combo_id, part_id").order("combo_id").range(f, t)
+    ).catch(() => [] as { combo_id: string; part_id: string }[]),
+  ]);
+  const graph: LinkGraph = { byId: new Map(), idBySku: new Map(), byGroup: new Map(), partsOf: new Map() };
+  for (const p of products) {
+    graph.byId.set(p.id, { sku: p.sku, group: p.stock_group_id });
+    graph.idBySku.set(p.sku, p.id);
+    if (p.stock_group_id) {
+      const list = graph.byGroup.get(p.stock_group_id) ?? [];
+      list.push(p.sku);
+      graph.byGroup.set(p.stock_group_id, list);
+    }
+  }
+  for (const list of graph.byGroup.values()) list.sort();
+  for (const r of parts) {
+    const list = graph.partsOf.get(r.combo_id) ?? [];
+    list.push(r.part_id);
+    graph.partsOf.set(r.combo_id, list);
+  }
+  return graph;
+}
+
+async function linkGraph(): Promise<LinkGraph> {
+  const age = links ? Date.now() - links.at : Infinity;
+  const refresh = () =>
+    (linksInFlight ??= loadLinkGraph()
+      .then((graph) => {
+        links = { graph, at: Date.now() };
+        return graph;
+      })
+      .finally(() => {
+        linksInFlight = null;
+      }));
+  if (links && age < LINKS_TTL_MS) return links.graph;
+  // Stale: answer from what we have and refresh behind the scenes.
+  if (links) {
+    refresh().catch(() => {});
+    return links.graph;
+  }
+  return refresh();
+}
+
 async function linkedPhoto(sku: string) {
   try {
-    const admin = supabaseAdmin();
-    const { data: me } = await admin.from("products").select("id, stock_group_id").eq("sku", sku).maybeSingle();
-    if (!me) return null;
-    let shelf: { id: string; sku: string }[] = [{ id: me.id, sku }];
-    if (me.stock_group_id) {
-      const { data } = await admin.from("products").select("id, sku").eq("stock_group_id", me.stock_group_id).order("sku");
-      if (data?.length) shelf = data;
+    const g = await linkGraph();
+    const myId = g.idBySku.get(sku);
+    if (!myId) return null;
+    const group = g.byId.get(myId)?.group ?? null;
+    const shelf = group ? g.byGroup.get(group) ?? [sku] : [sku];
+    const partSkus = new Set<string>();
+    for (const s of shelf) {
+      const id = g.idBySku.get(s);
+      for (const partId of (id && g.partsOf.get(id)) || []) {
+        const part = g.byId.get(partId);
+        if (part) partSkus.add(part.sku);
+      }
     }
-    for (const m of shelf) {
-      if (m.sku === sku) continue;
-      const f = await findProductPhoto(m.sku);
-      if (f) return f;
-    }
-    const { data: parts, error } = await admin
-      .from("product_combo_parts")
-      .select("part_id")
-      .in("combo_id", shelf.map((m) => m.id));
-    if (error || !parts?.length) return null;
-    const { data: partRows } = await admin
-      .from("products")
-      .select("sku")
-      .in("id", parts.map((r) => r.part_id as string))
-      .order("sku");
-    for (const r of partRows ?? []) {
-      const f = await findProductPhoto(r.sku as string);
-      if (f) return f;
-    }
+    const candidates = [...shelf.filter((s) => s !== sku), ...[...partSkus].sort()].slice(0, 12);
+    if (!candidates.length) return null;
+    // Looked up together, first in order wins — once the Drive map is warm
+    // each lookup is in memory anyway.
+    const found = await Promise.all(candidates.map((s) => findProductPhoto(s).catch(() => null)));
+    return found.find(Boolean) ?? null;
   } catch {
     // best effort — no linked photo
   }

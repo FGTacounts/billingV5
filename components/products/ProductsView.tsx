@@ -2,6 +2,7 @@
 
 import { toast } from "@/lib/toast";
 import { t } from "@/lib/i18n";
+import { ProductPhotoZoom } from "./ProductPhotoZoom";
 import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { List, Search, Plus, Minus, Package, GalleryHorizontal, Images, Pencil, SlidersHorizontal, Folder, ChevronLeft } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -1972,13 +1973,14 @@ function ProductDetailSheet({
       >
         <button
           onClick={() => setZoomed(true)}
-          className="w-full aspect-square bg-canvas rounded-card overflow-hidden mb-4 cursor-zoom-in"
+          className="relative w-full aspect-square bg-white rounded-card overflow-hidden mb-4 cursor-zoom-in"
           aria-label={t("products.zoomImage")}
         >
+          {/* The whole photo, not a crop; tap for the pinch-zoom viewer. */}
           <img
             src={photoUrl}
             alt={product.name}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-contain"
             onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}
           />
         </button>
@@ -2097,18 +2099,7 @@ function ProductDetailSheet({
         </div>
       </Sheet>
 
-      {zoomed && (
-        <div
-          className="fixed inset-0 z-[80] bg-black/85 flex items-center justify-center p-6 cursor-zoom-out"
-          onClick={() => setZoomed(false)}
-        >
-          <img
-            src={photoUrl}
-            alt={product.name}
-            className="max-w-full max-h-full object-contain rounded-card"
-          />
-        </div>
-      )}
+      {zoomed && <ProductPhotoZoom src={photoUrl} alt={product.name} onClose={() => setZoomed(false)} />}
     </>
   );
 }

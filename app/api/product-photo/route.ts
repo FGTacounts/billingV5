@@ -3,6 +3,7 @@ import { findProductPhoto, fetchDriveFileBytes, fetchDriveThumbnail } from "@/li
 import { getAppUser } from "@/lib/auth";
 import { createHash } from "node:crypto";
 import { t } from "@/lib/i18n";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
@@ -48,6 +49,44 @@ async function isSignedIn(req: NextRequest): Promise<boolean> {
   return true;
 }
 
+// Shared stock and combos share a photo (owner, 2026-12-18): a SKU with no
+// photo of its own shows the first one found among the SKUs sharing its
+// stock, then (for a combo, or a SKU on a combo's shelf) its parts'.
+async function linkedPhoto(sku: string) {
+  try {
+    const admin = supabaseAdmin();
+    const { data: me } = await admin.from("products").select("id, stock_group_id").eq("sku", sku).maybeSingle();
+    if (!me) return null;
+    let shelf: { id: string; sku: string }[] = [{ id: me.id, sku }];
+    if (me.stock_group_id) {
+      const { data } = await admin.from("products").select("id, sku").eq("stock_group_id", me.stock_group_id).order("sku");
+      if (data?.length) shelf = data;
+    }
+    for (const m of shelf) {
+      if (m.sku === sku) continue;
+      const f = await findProductPhoto(m.sku);
+      if (f) return f;
+    }
+    const { data: parts, error } = await admin
+      .from("product_combo_parts")
+      .select("part_id")
+      .in("combo_id", shelf.map((m) => m.id));
+    if (error || !parts?.length) return null;
+    const { data: partRows } = await admin
+      .from("products")
+      .select("sku")
+      .in("id", parts.map((r) => r.part_id as string))
+      .order("sku");
+    for (const r of partRows ?? []) {
+      const f = await findProductPhoto(r.sku as string);
+      if (f) return f;
+    }
+  } catch {
+    // best effort — no linked photo
+  }
+  return null;
+}
+
 export async function GET(req: NextRequest) {
   if (!(await isSignedIn(req))) return NextResponse.json({ error: t("common.unauthorized") }, { status: 401 });
 
@@ -55,7 +94,7 @@ export async function GET(req: NextRequest) {
   if (!sku) return NextResponse.json({ error: t("products.skuRequired") }, { status: 400 });
 
   try {
-    const file = await findProductPhoto(sku);
+    const file = (await findProductPhoto(sku)) ?? (await linkedPhoto(sku));
     if (!file) {
       // Cache the miss too. Most of a catalogue has no photo, and without
       // this every one of those products re-asked on every single page view.

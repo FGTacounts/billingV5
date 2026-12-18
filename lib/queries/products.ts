@@ -312,6 +312,112 @@ export async function fetchSoldTotals(
   return out;
 }
 
+type LatestPurchase = { china: number | null; landing: number | null; grn: string };
+
+async function latestPurchases(supabase: SupabaseClient, ids: string[]): Promise<Map<string, LatestPurchase>> {
+  const out = new Map<string, LatestPurchase>();
+  for (let i = 0; i < ids.length; i += IN_BATCH) {
+    const { data } = await supabase
+      .from("purchases")
+      .select("product_id, china_cost, landing_cost, grn_date")
+      .in("product_id", ids.slice(i, i + IN_BATCH))
+      .order("grn_date", { ascending: false });
+    for (const p of data ?? []) {
+      if (!out.has(p.product_id)) out.set(p.product_id, { china: p.china_cost, landing: p.landing_cost, grn: p.grn_date });
+    }
+  }
+  return out;
+}
+
+// Fills `latest` for products with no purchase of their own from their
+// shared-stock shelf, then (for combos) from their parts. Best effort: a
+// missing table/column (RUN-ME-39/40 not run) just leaves VAC empty.
+async function borrowLinkedVac(
+  supabase: SupabaseClient,
+  productIds: string[],
+  latest: Map<string, LatestPurchase>
+): Promise<void> {
+  const missing = productIds.filter((id) => !latest.get(id)?.landing);
+  if (missing.length === 0) return;
+
+  // 1. Shelf-mates (same stock_group_id).
+  const groupOf = new Map<string, string>();
+  for (let i = 0; i < missing.length; i += IN_BATCH) {
+    const { data } = await supabase
+      .from("products")
+      .select("id, stock_group_id")
+      .in("id", missing.slice(i, i + IN_BATCH))
+      .not("stock_group_id", "is", null);
+    for (const r of data ?? []) groupOf.set(r.id as string, r.stock_group_id as string);
+  }
+  const groups = [...new Set(groupOf.values())];
+  const membersOf = new Map<string, string[]>();
+  for (let i = 0; i < groups.length; i += IN_BATCH) {
+    const { data } = await supabase
+      .from("products")
+      .select("id, stock_group_id")
+      .in("stock_group_id", groups.slice(i, i + IN_BATCH));
+    for (const r of data ?? []) {
+      const g = r.stock_group_id as string;
+      membersOf.set(g, [...(membersOf.get(g) ?? []), r.id as string]);
+    }
+  }
+  const mateIds = [...new Set([...membersOf.values()].flat())];
+  const mateLatest = await latestPurchases(supabase, mateIds);
+  for (const id of missing) {
+    const g = groupOf.get(id);
+    if (!g) continue;
+    let best: LatestPurchase | undefined;
+    for (const m of membersOf.get(g) ?? []) {
+      const lp = mateLatest.get(m);
+      if (lp?.landing != null && (!best || lp.grn > best.grn)) best = lp;
+    }
+    if (best) latest.set(id, best);
+  }
+
+  // 2. Combos: parts' VAC × qty. A SKU sharing a combo's shelf uses that
+  // combo's parts.
+  const still = missing.filter((id) => !latest.get(id)?.landing);
+  if (still.length === 0) return;
+  const shelfOf = (id: string) => {
+    const g = groupOf.get(id);
+    return g ? (membersOf.get(g) ?? [id]) : [id];
+  };
+  const comboCandidates = [...new Set(still.flatMap(shelfOf))];
+  const partsOf = new Map<string, { part: string; qty: number }[]>();
+  for (let i = 0; i < comboCandidates.length; i += IN_BATCH) {
+    const { data, error } = await supabase
+      .from("product_combo_parts")
+      .select("*")
+      .in("combo_id", comboCandidates.slice(i, i + IN_BATCH));
+    if (error) return;
+    for (const r of data ?? []) {
+      const c = r.combo_id as string;
+      partsOf.set(c, [...(partsOf.get(c) ?? []), { part: r.part_id as string, qty: Number(r.qty ?? 1) }]);
+    }
+  }
+  const partIds = [...new Set([...partsOf.values()].flat().map((x) => x.part))];
+  if (partIds.length === 0) return;
+  const partLatest = await latestPurchases(supabase, partIds);
+  for (const id of still) {
+    const combo = shelfOf(id).find((m) => partsOf.has(m));
+    if (!combo) continue;
+    const parts = partsOf.get(combo)!;
+    let landing = 0;
+    let china: number | null = 0;
+    let grn = "";
+    let complete = true;
+    for (const { part, qty } of parts) {
+      const lp = partLatest.get(part);
+      if (lp?.landing == null) { complete = false; break; }
+      landing += Number(lp.landing) * qty;
+      china = china != null && lp.china != null ? china + Number(lp.china) * qty : null;
+      if (lp.grn > grn) grn = lp.grn;
+    }
+    if (complete) latest.set(id, { landing, china, grn });
+  }
+}
+
 export async function fetchProductInsights(
   supabase: SupabaseClient,
   productIds: string[],
@@ -331,6 +437,10 @@ export async function fetchProductInsights(
       latestByProduct.set(p.product_id, { china: p.china_cost, landing: p.landing_cost, grn: p.grn_date });
     }
   }
+  // Shared stock and combos borrow VAC (owner, 2026-12-18): a SKU with no
+  // purchase of its own takes the latest purchase of any SKU on its shelf;
+  // a combo with none takes its parts' VAC × part qty, summed.
+  await borrowLinkedVac(supabase, productIds, latestByProduct);
 
   // Same billed orders and billing date as fetchSoldTotals, so the Sale/Sold
   // columns agree with the "Most sold" / "Highest value sold" sorts.

@@ -6569,3 +6569,21 @@ database from outside both apps and moved neither stock nor cost.
 - Rejected: a trigger on every purchases insert — nothing says whether the
   stock count was raised before or after, so the average could be wrong.
 - Until RUN-ME-56 is run, the button answers "run RUN-ME-56".
+
+## 2026-12-21 — Photo order (app): lines lost or moved after going back to the photos
+
+Owner: "can you check if this is happening for orders that were taken in the
+photo orders page and then switched?" (after the New order fixes of 16–17 Dec).
+- The hidden add row: same screen, so the 17 Dec scroll already covers it
+  (iPad simulator, 14-line photo order: field y 1298 → 878 on focus).
+- Found on the way: the order's camera button, then Proceed, rebuilt the order
+  from the ticked photos. A line whose product was not in the grid's product
+  map was dropped with no message, and so was a line with its quantity
+  cleared; the rest were re-sorted by SKU, so the last item added was no
+  longer last.
+- Now the lines keep their order and price, newly ticked products go at the
+  end, and only a product unticked in the grid is removed. A line the grid
+  cannot show stays on the order.
+- The grid's product map and three warehouse-pick lookups still read the old
+  import copy first (missed on 16 Dec); they read the synced list first now.
+- iPhone / iPad / Mac, iOS commit 3286cc3. Not checked on a signed-in device.

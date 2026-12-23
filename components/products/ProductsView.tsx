@@ -1443,33 +1443,39 @@ function ProductEditor({
         <TextInput value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
         <Label>{t("products.description")}</Label>
         <TextInput value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <Label>{t("products.category")}</Label>
-        <input
-          list="product-categories"
-          className="w-full px-3.5 py-2.5 rounded-card border border-hairline bg-surface text-subhead outline-none focus:border-accent"
-          placeholder={t("products.categoryPlaceholder")}
-          value={form.category}
-          onChange={(e) => setForm({ ...form, category: e.target.value })}
-        />
-        <datalist id="product-categories">
-          {categories.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
-        <Label>{t("products.brand")}</Label>
-        <input
-          list="product-brands"
-          className="w-full px-3.5 py-2.5 rounded-card border border-hairline bg-surface text-subhead outline-none focus:border-accent"
-          placeholder={t("products.brandPlaceholder")}
-          aria-label={t("products.brand")}
-          value={form.brand}
-          onChange={(e) => setForm({ ...form, brand: e.target.value })}
-        />
-        <datalist id="product-brands">
-          {brands.map((b) => (
-            <option key={b} value={b} />
-          ))}
-        </datalist>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label>{t("products.category")}</Label>
+            <input
+              list="product-categories"
+              className="w-full px-3.5 py-2.5 rounded-card border border-hairline bg-surface text-subhead outline-none focus:border-accent"
+              placeholder={t("products.categoryPlaceholder")}
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+            />
+            <datalist id="product-categories">
+              {categories.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </div>
+          <div>
+            <Label>{t("products.brand")}</Label>
+            <input
+              list="product-brands"
+              className="w-full px-3.5 py-2.5 rounded-card border border-hairline bg-surface text-subhead outline-none focus:border-accent"
+              placeholder={t("products.brandPlaceholder")}
+              aria-label={t("products.brand")}
+              value={form.brand}
+              onChange={(e) => setForm({ ...form, brand: e.target.value })}
+            />
+            <datalist id="product-brands">
+              {brands.map((b) => (
+                <option key={b} value={b} />
+              ))}
+            </datalist>
+          </div>
+        </div>
       </div>
 
       {/* Card 2 — Details */}
@@ -2025,13 +2031,9 @@ function ProductDetailSheet({
           <div className="px-3.5 py-2.5 rounded-card border border-hairline bg-canvas text-subhead">{product.sku}</div>
           <Label>{t("products.description")}</Label>
           <div className="px-3.5 py-2.5 rounded-card border border-hairline bg-canvas text-subhead">{product.name}</div>
-          <Label>{t("products.category")}</Label>
-          <div className="px-3.5 py-2.5 rounded-card border border-hairline bg-canvas text-subhead">
-            {product.category ?? t("common.notSet")}
-          </div>
-          <Label>{t("products.brand")}</Label>
-          <div className="px-3.5 py-2.5 rounded-card border border-hairline bg-canvas text-subhead">
-            {product.brand ?? t("common.notSet")}
+          <div className="grid grid-cols-2 gap-3">
+            <ReadOnlyField label={t("products.category")} value={product.category ?? t("common.notSet")} />
+            <ReadOnlyField label={t("products.brand")} value={product.brand ?? t("common.notSet")} />
           </div>
         </div>
 

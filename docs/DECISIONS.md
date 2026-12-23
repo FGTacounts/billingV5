@@ -6628,3 +6628,7 @@ Owner: "Add an option for brand name for the products".
 - Fixed on the way (app): editing a cell in the Articles data grid saved the
   product with a blank category and cleared its VAC / arrival / holding
   figures, because the grid left them out of what it wrote. They are kept now.
+
+2026-12-23 — Follow-up. Owner: "place it beside the category option". Category
+and Brand name share one row in the product editor and detail sheet, web and
+app. Their hints are shorter ("Pick or type") so they fit half a phone's width.

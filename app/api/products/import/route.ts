@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { comboRefusal, fetchComboIds } from "@/lib/combos-server";
 import { supabaseCaller } from "@/lib/supabase/server";
 import { cleanDashPlaceholder, dedupeSkus } from "@/lib/importAliases";
+import { parseSheetDate, parseSheetNumber } from "@/lib/sheetValues";
 import { hasCost, listSkus, noCostVerdict } from "@/lib/articleCost";
 
 export const runtime = "nodejs";
@@ -47,22 +48,6 @@ function parseSkuList(v: unknown): { sku: string; qty: number }[] {
       const m = s.match(/^(\d+)\s*[x×*]\s*(.+)$/i);
       return m ? { sku: m[2].trim(), qty: Math.max(1, Number(m[1])) } : { sku: s, qty: 1 };
     });
-}
-
-// "2026-11-15", or the day-first "15/11/2026" / "15-11-26" used here. null
-// when the cell is blank or not a date we can read.
-function parseSheetDate(v: unknown): string | null {
-  const s = String(v ?? "").trim();
-  if (!s) return null;
-  let y: number, m: number, d: number;
-  let hit = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
-  if (hit) [y, m, d] = [Number(hit[1]), Number(hit[2]), Number(hit[3])];
-  else if ((hit = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) {
-    [d, m, y] = [Number(hit[1]), Number(hit[2]), Number(hit[3])];
-    if (y < 100) y += 2000;
-  } else return null;
-  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
-  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
 const OVERRIDE_COLS = ["vac_override", "vac_china_override", "stock_arrival_date", "stock_holding_days_override"] as const;
@@ -121,6 +106,28 @@ async function importProducts(req: NextRequest) {
   // refused a sheet of article codes and new stock counts outright — "Every
   // row needs at least a SKU and description" — for products that already
   // had one (2026-11-07).
+  // Cells that were filled in but could not be read: the value held is kept,
+  // and the toast names them. They used to be skipped without a word.
+  const unread: string[] = [];
+  for (const r of rows) {
+    const sku = r.sku?.trim();
+    if (!sku) continue;
+    const check = (label: string, v: unknown, read: (v: unknown) => unknown) => {
+      if (stated(v) && cleanDashPlaceholder(String(v)) && read(v) === null) unread.push(`${sku} ${label} "${String(v).trim().slice(0, 30)}"`);
+    };
+    check("PRICE", r.price, parseSheetNumber);
+    check("Cost", r.cost, parseSheetNumber);
+    check("Stock", r.stock_on_hand, parseSheetNumber);
+    check("Default Qty", r.default_qty, parseSheetNumber);
+    check("VAC", r.vac_override, parseSheetNumber);
+    check("VAC China", r.vac_china_override, parseSheetNumber);
+    check("Stock Arrival Date", r.stock_arrival_date, parseSheetDate);
+    check("Stock Holding Days", r.stock_holding_days_override, parseSheetNumber);
+  }
+  const holdingDays = (v: unknown) => {
+    const n = parseSheetNumber(v);
+    return n === null ? null : Math.max(0, Math.round(n));
+  };
   const clean = dedupeSkus(
     rows
       .map((r) => ({ ...r, sku: r.sku?.trim(), description: (r.description ?? r.name)?.trim() || null }))
@@ -130,9 +137,9 @@ async function importProducts(req: NextRequest) {
         description: r.description,
         // null on every optional column below means "the sheet did not say".
         Product_category: stated(r.category) ? String(r.category).trim() : null,
-        price: stated(r.price) ? Number(r.price) || 0 : null,
-        cost: stated(r.cost) ? Number(r.cost) || 0 : null,
-        default_qty: stated(r.default_qty) ? Number(r.default_qty) || 12 : null,
+        price: parseSheetNumber(r.price),
+        cost: parseSheetNumber(r.cost),
+        default_qty: parseSheetNumber(r.default_qty) || null,
         barcode: stated(r.barcode) ? String(r.barcode).trim() : null,
         // A lone "-" is this catalog's placeholder for "no rack" (§Products
         // schema notes) — treat it as no value, not the literal text "-".
@@ -142,16 +149,12 @@ async function importProducts(req: NextRequest) {
           : null,
         // The old code wrote 0 for a blank cell, so importing a price list
         // with no stock column silently zeroed the whole catalogue.
-        stock_on_hand: stated(r.stock_on_hand) ? Number(r.stock_on_hand) || 0 : null,
+        stock_on_hand: parseSheetNumber(r.stock_on_hand),
         // The product form's manager fields. Blank keeps what is held.
-        vac_override: stated(r.vac_override) && Number.isFinite(Number(r.vac_override)) ? Number(r.vac_override) : null,
-        vac_china_override:
-          stated(r.vac_china_override) && Number.isFinite(Number(r.vac_china_override)) ? Number(r.vac_china_override) : null,
+        vac_override: parseSheetNumber(r.vac_override),
+        vac_china_override: parseSheetNumber(r.vac_china_override),
         stock_arrival_date: parseSheetDate(r.stock_arrival_date),
-        stock_holding_days_override:
-          stated(r.stock_holding_days_override) && Number.isFinite(Number(r.stock_holding_days_override))
-            ? Math.max(0, Math.round(Number(r.stock_holding_days_override)))
-            : null,
+        stock_holding_days_override: holdingDays(r.stock_holding_days_override),
         shared_stock: parseSkuList(r.shared_stock),
         combo_of: parseSkuList(r.combo_of),
       }))
@@ -365,6 +368,11 @@ async function importProducts(req: NextRequest) {
         noDescription.length > 0 ? t("products.descriptionRequiredSkipped", { skus: listSkus(noDescription) }) : "",
         refused.size > 0 ? t("products.costRequiredSkipped", { skus: listSkus([...refused]) }) : "",
         keptCost.size > 0 ? t("products.costKeptSkus", { skus: listSkus([...keptCost]) }) : "",
+        unread.length > 0
+          ? t("products.cellsNotRead", {
+              cells: `${unread.slice(0, 5).join("; ")}${unread.length > 5 ? ` (+${unread.length - 5})` : ""}`,
+            })
+          : "",
         linkProblems.length > 0 ? `Not linked: ${linkProblems.slice(0, 5).join("; ")}${linkProblems.length > 5 ? ` (+${linkProblems.length - 5} more)` : ""}.` : "",
       ]
         .filter(Boolean)

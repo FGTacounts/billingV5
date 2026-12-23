@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n";
 import type { SampleHeader } from "@/lib/importSamples";
+import { cellText } from "@/lib/sheetValues";
 
 // SheetJS is loaded only when a file is actually picked. Imported at the top
 // it rode along with every page that has an Import button — Dashboard (via the
@@ -14,9 +15,26 @@ import type { SampleHeader } from "@/lib/importSamples";
 // with the snake_case field names the import routes expect.
 export async function parseSpreadsheetFile(file: File): Promise<Record<string, string>[]> {
   const [XLSX, buffer] = await Promise.all([import("xlsx"), file.arrayBuffer()]);
-  const workbook = XLSX.read(buffer, { type: "array" });
+  // raw: a CSV's text stays as typed. SheetJS otherwise turns "2026-11-05"
+  // and "05/11/2026" into its own idea of a date, month first.
+  const workbook = XLSX.read(buffer, { type: "array", raw: true, cellNF: true });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) return [];
+
+  // Each cell is replaced by its text (lib/sheetValues.ts) before the rows are
+  // read, so real dates arrive as yyyy-mm-dd and numbers unrounded.
+  const date1904 = !!workbook.Workbook?.WBProps?.date1904;
+  for (const ref of Object.keys(sheet)) {
+    if (ref.startsWith("!")) continue;
+    const cell = sheet[ref] as import("xlsx").CellObject;
+    let date: string | null = null;
+    if (cell.t === "n" && typeof cell.v === "number" && cell.v >= 1 && XLSX.SSF.is_date(String(cell.z ?? ""))) {
+      const p = XLSX.SSF.parse_date_code(cell.v, { date1904 });
+      if (p) date = `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+    }
+    const text = cellText(cell, date);
+    sheet[ref] = { t: "s", v: text, w: text };
+  }
 
   const rows: unknown[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false });
   if (rows.length === 0) return [];

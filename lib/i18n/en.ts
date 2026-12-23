@@ -870,6 +870,7 @@ export const en = {
   "products.rowsNeedSku": "No row has an article code. The sheet needs an ARTICLE column with the code filled in on each row.",
   "products.descriptionRequiredSkus": "New articles need a description. These have none: {skus}.",
   "products.descriptionRequiredSkipped": "Not added, new and no description: {skus}.",
+  "products.cellsNotRead": "Could not read, so left as it was: {cells}.",
   "products.sharedStockNotEnabled": "Shared stock isn't enabled yet — ask your administrator to run RUN-ME-18-shared-stock.sql.",
   "products.productIdAndPartnerIdRequired": "productId and partnerId are required",
   "products.productIdRequired": "productId is required",

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAppUser } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { t } from "@/lib/i18n";
+import { parseSheetDate, parseSheetNumber } from "@/lib/sheetValues";
 
 export const runtime = "nodejs";
 
@@ -48,8 +49,8 @@ export async function POST(req: NextRequest) {
       type: r.type as string,
       category: r.category as string,
       description: r.description?.trim() || null,
-      amount: Number(r.amount) || 0,
-      date: r.date as string,
+      amount: parseSheetNumber(r.amount) ?? 0,
+      date: parseSheetDate(r.date) ?? (r.date as string),
       notes: r.notes?.trim() || null,
       logged_by: caller.id,
       salesman: r.salesman?.trim() || "",

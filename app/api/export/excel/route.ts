@@ -158,6 +158,13 @@ export async function GET(req: NextRequest) {
         BARCODE: p.barcode ?? "",
         Category: p.category ?? "",
         Active: p.is_active ? "yes" : "no",
+        // What a manager entered or imported. Blank means worked out from
+        // purchases; writing the worked-out figure here would pin it on the
+        // next upload.
+        VAC: p.vac_override ?? "",
+        "VAC China": p.vac_china_override ?? "",
+        "Stock Arrival Date": p.stock_arrival_date ?? "",
+        "Stock Holding Days": p.stock_holding_days_override ?? "",
         "Shared Stock": shared.join(", "),
         "Combo Of": (partsOf.get(p.id) ?? []).sort().join(", "),
       };

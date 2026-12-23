@@ -6587,3 +6587,25 @@ photo orders page and then switched?" (after the New order fixes of 16–17 Dec)
 - The grid's product map and three warehouse-pick lookups still read the old
   import copy first (missed on 16 Dec); they read the synced list first now.
 - iPhone / iPad / Mac, iOS commit 3286cc3. Not checked on a signed-in device.
+
+## 2026-12-23 — Products import: VAC and stock arrival date were not updating
+
+Owner: "The VAC, the dates on the imported documents are not being updated".
+Read as the Products sheet's VAC and Stock Arrival Date columns.
+- The import read each cell as Excel displays it. A real Excel date displays
+  as US "11/15/26", which the day-first reader refused without a word, and
+  5 Nov ("11/5/26") was saved as 11 May. A CSV's "2026-11-05" went the same way.
+- "1,234.50" and "AED 14.50" were not numbers to it: VAC was skipped, and
+  Price, Cost and Stock were written as 0.
+- Now a real date cell gives its date and a number cell its value
+  (lib/sheetValues.ts, lib/spreadsheet.ts, so every web import). CSV text stays
+  as typed, day first. Codes with leading zeros keep them.
+- A cell that cannot be read keeps the value held, and the toast names it.
+- The Products export had the VAC, VAC China, Stock Arrival Date and Stock
+  Holding Days headings but left them blank. It now writes what was entered or
+  imported; blank still means worked out from purchases, because writing the
+  worked-out figure would pin it on the next upload.
+- Expenses import: same dates (day first) and amounts ("5,000" was saved as 0).
+- Dates already saved wrong are not repaired: nothing marks which they are.
+  Importing the sheet again corrects them.
+- `npm run test:sheets`. Not checked on a signed-in session.

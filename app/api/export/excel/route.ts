@@ -120,7 +120,7 @@ export async function GET(req: NextRequest) {
     // edited and uploaded straight back. Active was missing: the export holds
     // inactive products too, and nothing in it said which they were.
     const sheet = wb.addWorksheet("Products");
-    const widths: Record<string, number> = { ARTICLE: 14, DESCRIPTION: 32, BARCODE: 18, Category: 18 };
+    const widths: Record<string, number> = { ARTICLE: 14, DESCRIPTION: 32, BARCODE: 18, Category: 18, Brand: 18 };
     sheet.columns = PRODUCT_SAMPLE_HEADERS.map(({ key }) => ({ header: key, key, width: widths[key] ?? 12 }));
     const admin = supabaseAdmin();
     const products = await fetchProductsServer(admin, { isManager: true, activeOnly: false });
@@ -157,6 +157,7 @@ export async function GET(req: NextRequest) {
         Rack: p.rack_location ?? "",
         BARCODE: p.barcode ?? "",
         Category: p.category ?? "",
+        Brand: p.brand ?? "",
         Active: p.is_active ? "yes" : "no",
         // What a manager entered or imported. Blank means worked out from
         // purchases; writing the worked-out figure here would pin it on the

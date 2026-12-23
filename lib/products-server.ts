@@ -21,6 +21,7 @@ export function productFromRow(row: any): Product {
     is_active: row.is_active,
     stock_on_hand: row.stock_on_hand ?? null,
     category: row.Product_category ?? null,
+    brand: row.brand ?? null,
     // Manager-entered overrides for the four derived figures. Absent from
     // the row entirely for a non-Manager session (they're cost data), and
     // absent for everyone until the migration runs.
@@ -30,6 +31,14 @@ export function productFromRow(row: any): Product {
     stock_holding_days_override: row.stock_holding_days_override ?? null,
     stock_group_id: row.stock_group_id ?? null,
   };
+}
+
+// The database's "no such column" for products.brand, from Postgres
+// ("column products.brand does not exist") or from PostgREST's own cache
+// ("Could not find the 'brand' column of 'products' in the schema cache").
+export function isMissingBrandColumn(error: unknown): boolean {
+  const message = String((error as { message?: unknown } | null)?.message ?? "");
+  return /'brand' column|\bbrand"? (of relation "products" )?does not exist/i.test(message);
 }
 
 const BASE_MANAGER_COLS =
@@ -61,7 +70,7 @@ export async function fetchProductsServer(
   // A fresh query each time it is called: paging asks for one per page.
   // `sku` then `id`, so the order is unique and no row can sit on two pages
   // or fall between them.
-  const build = (cols: string) => {
+  const build = (cols: string, withBrand: boolean) => {
     let q = admin.from("products").select(cols).order("sku").order("id");
     if (opts.activeOnly !== false) q = q.eq("is_active", true);
     if (opts.search) {
@@ -69,22 +78,24 @@ export async function fetchProductsServer(
       // its own syntax: searching "GBA (white glove)" found nothing, so the
       // six SKUs with brackets could not be added to an order by their code.
       const term = `"%${opts.search.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}%"`;
-      q = q.or(`sku.ilike.${term},description.ilike.${term},barcode.ilike.${term}`);
+      const brand = withBrand ? `,brand.ilike.${term}` : "";
+      q = q.or(`sku.ilike.${term},description.ilike.${term},barcode.ilike.${term}${brand}`);
     }
     if (opts.stockGroupId) q = q.eq("stock_group_id", opts.stockGroupId);
     return q;
   };
 
-  const run = async (cols: string): Promise<{ data: any[] | null; error: unknown }> => {
+  const run = async (baseCols: string, withBrand = false): Promise<{ data: any[] | null; error: unknown }> => {
+    const cols = withBrand ? `${baseCols}, brand` : baseCols;
     // The first screenful is asked for on its own so a thousand-row
     // catalogue does not stand between the user and the page. One request,
     // deliberately short.
-    if (opts.limit) return build(cols).limit(opts.limit);
+    if (opts.limit) return build(cols, withBrand).limit(opts.limit);
     // Everything else is the whole list, and one request answers with at most
     // 1,000 rows without saying so (lib/paging.ts). There are more active
     // products than that, so it is read a page at a time.
     try {
-      const data = await fetchAllPages<any>((from, to) => build(cols).range(from, to), { keyOf: (row) => row.id });
+      const data = await fetchAllPages<any>((from, to) => build(cols, withBrand).range(from, to), { keyOf: (row) => row.id });
       return { data, error: null };
     } catch (error) {
       return { data: null, error };
@@ -92,7 +103,9 @@ export async function fetchProductsServer(
   };
 
   const cols = opts.isManager ? MANAGER_COLS : RESTRICTED_COLS;
-  const { data, error } = await run(cols);
+  let { data, error } = await run(cols, true);
+  // No brand column until scratchpad/RUN-ME-57-product-brand.sql is run.
+  if (error && isMissingBrandColumn(error)) ({ data, error } = await run(cols));
   if (!error) return (data ?? []).map(productFromRow);
 
   // The override columns don't exist until

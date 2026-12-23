@@ -190,6 +190,9 @@ export interface Product {
   is_active: boolean;
   stock_on_hand: number | null;
   category: string | null; // new `Product_category` column
+  // Optional because the column doesn't exist until
+  // scratchpad/RUN-ME-57-product-brand.sql is run.
+  brand?: string | null;
   // Manager-entered overrides for the four figures the app otherwise derives
   // from purchase/sales history (VAC, VAC China, stock arrival, stock
   // holding). null = "not set, keep computing it". Optional because the

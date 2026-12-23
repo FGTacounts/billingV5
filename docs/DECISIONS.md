@@ -6609,3 +6609,22 @@ Read as the Products sheet's VAC and Stock Arrival Date columns.
 - Dates already saved wrong are not repaired: nothing marks which they are.
   Importing the sheet again corrects them.
 - `npm run test:sheets`. Not checked on a signed-in session.
+
+## 2026-12-23 — Brand name on products (RUN-ME-57)
+
+Owner: "Add an option for brand name for the products".
+- New column `products.brand` (text, optional), readable by all staff, also
+  added to `products_safe`, which the app reads. Free text with the brands
+  already in use offered, exactly as Category works; no separate brands table.
+- Web and iPhone/iPad/Mac: a Brand name box under Category in the product
+  editor and detail sheet, a Brand column in Adjust view, shown beside the
+  category on tiles, found by the product search, and a Brand column in the
+  products import, sample sheet and export, and in the backup. A blank cell
+  in an import keeps the brand already held.
+- Not on invoices or other PDFs, and not a filter or a report grouping: not
+  asked for.
+- Until RUN-ME-57 is run both apps work as before; a brand typed then is not
+  stored and the save says so.
+- Fixed on the way (app): editing a cell in the Articles data grid saved the
+  product with a blank category and cleared its VAC / arrival / holding
+  figures, because the grid left them out of what it wrote. They are kept now.

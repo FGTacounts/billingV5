@@ -6,6 +6,7 @@ import { comboRefusal, fetchComboIds } from "@/lib/combos-server";
 import { supabaseCaller } from "@/lib/supabase/server";
 import { cleanDashPlaceholder, dedupeSkus } from "@/lib/importAliases";
 import { parseSheetDate, parseSheetNumber } from "@/lib/sheetValues";
+import { isMissingBrandColumn } from "@/lib/products-server";
 import { hasCost, listSkus, noCostVerdict } from "@/lib/articleCost";
 
 export const runtime = "nodejs";
@@ -23,6 +24,7 @@ interface ImportRow {
   name?: string;
   description?: string;
   category?: string;
+  brand?: string;
   price?: number | string;
   cost?: number | string;
   default_qty?: number | string;
@@ -137,6 +139,7 @@ async function importProducts(req: NextRequest) {
         description: r.description,
         // null on every optional column below means "the sheet did not say".
         Product_category: stated(r.category) ? String(r.category).trim() : null,
+        brand: stated(r.brand) ? String(r.brand).trim() : null,
         price: parseSheetNumber(r.price),
         cost: parseSheetNumber(r.cost),
         default_qty: parseSheetNumber(r.default_qty) || null,
@@ -178,6 +181,7 @@ async function importProducts(req: NextRequest) {
     description: string | null;
     stock_on_hand: number | null;
     Product_category: string | null;
+    brand?: string | null;
     price: number;
     cost: number;
     default_qty: number;
@@ -192,14 +196,22 @@ async function importProducts(req: NextRequest) {
   // The override columns exist once their migration has run; until then the
   // import still works and simply leaves them out (as /api/products does).
   let hasOverrides = true;
+  // Likewise brand, until RUN-ME-57.
+  let hasBrand = true;
   const held = new Map<string, Held>();
   for (let i = 0; i < skus.length; i += 500) {
     const base = 'id, sku, description, stock_on_hand, "Product_category", price, cost, default_qty, barcode, rack_location, is_active';
     const read = (cols: string) => admin.from("products").select(cols).in("sku", skus.slice(i, i + 500));
-    let { data, error: heldErr } = await read(hasOverrides ? `${base}, ${OVERRIDE_COLS.join(", ")}` : base);
+    const wantedCols = () =>
+      [base, ...(hasBrand ? ["brand"] : []), ...(hasOverrides ? OVERRIDE_COLS : [])].join(", ");
+    let { data, error: heldErr } = await read(wantedCols());
+    if (heldErr && hasBrand && isMissingBrandColumn(heldErr)) {
+      hasBrand = false;
+      ({ data, error: heldErr } = await read(wantedCols()));
+    }
     if (heldErr && hasOverrides && /column|does not exist/i.test(heldErr.message)) {
       hasOverrides = false;
-      ({ data, error: heldErr } = await read(base));
+      ({ data, error: heldErr } = await read(wantedCols()));
     }
     // Without this every existing SKU would be taken for new, and its stock,
     // price and cost overwritten from the sheet or with 0.
@@ -304,6 +316,7 @@ async function importProducts(req: NextRequest) {
       rack_location: r.rack_location ?? was?.rack_location ?? null,
       is_active: r.is_active ?? was?.is_active ?? true,
       stock_on_hand: stock == null ? null : Math.max(0, stock),
+      ...(hasBrand ? { brand: r.brand ?? was?.brand ?? null } : {}),
       ...(hasOverrides
         ? {
             vac_override: r.vac_override ?? was?.vac_override ?? null,
@@ -373,6 +386,7 @@ async function importProducts(req: NextRequest) {
               cells: `${unread.slice(0, 5).join("; ")}${unread.length > 5 ? ` (+${unread.length - 5})` : ""}`,
             })
           : "",
+        !hasBrand && accepted.some((r) => r.brand) ? t("products.brandDropped") : "",
         linkProblems.length > 0 ? `Not linked: ${linkProblems.slice(0, 5).join("; ")}${linkProblems.length > 5 ? ` (+${linkProblems.length - 5} more)` : ""}.` : "",
       ]
         .filter(Boolean)

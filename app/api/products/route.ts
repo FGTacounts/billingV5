@@ -3,7 +3,7 @@ import { getAppUser } from "@/lib/auth";
 import { t } from "@/lib/i18n";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isCombo } from "@/lib/combos-server";
-import { productFromRow, fetchProductsServer } from "@/lib/products-server";
+import { productFromRow, fetchProductsServer, isMissingBrandColumn } from "@/lib/products-server";
 import type { Product } from "@/lib/types/db";
 import { hasCost, noCostVerdict } from "@/lib/articleCost";
 
@@ -56,6 +56,7 @@ function toDbPayload(input: Partial<Product> & { name?: string }) {
       input.stock_on_hand == null ? null : Math.max(0, Math.round(Number(input.stock_on_hand) || 0));
   }
   if (input.category !== undefined) payload.Product_category = input.category;
+  if (input.brand !== undefined) payload.brand = input.brand?.trim() || null;
   // Manager-entered overrides. Writing null is meaningful here — it's how you
   // clear an override and hand the figure back to the derived value — so
   // these check `!== undefined`, not truthiness.
@@ -88,6 +89,30 @@ function withoutOverrides(payload: Record<string, unknown>): Record<string, unkn
   return copy;
 }
 
+type Write = (payload: Record<string, unknown>) => PromiseLike<{ data: any; error: { message: string } | null }>;
+
+// Runs the write, taking out whichever optional columns the database turns
+// out not to have. It names one missing column at a time, so both are tried.
+// What was typed and could not be stored is reported, never dropped silently.
+async function writeDroppingMissing(payload: Record<string, unknown>, write: Write) {
+  let current = payload;
+  let overridesDropped = false;
+  let brandDropped = false;
+  let { data, error } = await write(current);
+  for (let i = 0; error && i < 2; i++) {
+    if ("brand" in current && isMissingBrandColumn(error)) {
+      brandDropped = current.brand != null;
+      current = { ...current };
+      delete current.brand;
+    } else if (isMissingOverrideColumn(error.message)) {
+      overridesDropped = OVERRIDE_KEYS.some((k) => current[k] != null);
+      current = withoutOverrides(current);
+    } else break;
+    ({ data, error } = await write(current));
+  }
+  return { data, error, overridesDropped, brandDropped };
+}
+
 export async function POST(req: NextRequest) {
   const user = await getAppUser();
   if (!user || (user.role !== "manager" && user.role !== "admin")) {
@@ -108,14 +133,11 @@ export async function POST(req: NextRequest) {
   }
   const payload = toDbPayload(body);
   const admin = supabaseAdmin();
-  let { data, error } = await admin.from("products").insert(payload).select().single();
-  let overridesDropped = false;
-  if (error && isMissingOverrideColumn(error.message)) {
-    overridesDropped = OVERRIDE_KEYS.some((k) => payload[k] != null);
-    ({ data, error } = await admin.from("products").insert(withoutOverrides(payload)).select().single());
-  }
+  const { data, error, overridesDropped, brandDropped } = await writeDroppingMissing(payload, (p) =>
+    admin.from("products").insert(p).select().single()
+  );
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json({ product: productFromRow(data), overridesDropped });
+  return NextResponse.json({ product: productFromRow(data), overridesDropped, brandDropped });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -155,15 +177,12 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: t("products.noCostBody"), needsConfirmation: "no_cost" }, { status: 409 });
     }
   }
-  let { error } = await admin.from("products").update(payload).eq("id", id);
-  let overridesDropped = false;
-  if (error && isMissingOverrideColumn(error.message)) {
-    overridesDropped = OVERRIDE_KEYS.some((k) => payload[k] != null);
-    ({ error } = await admin.from("products").update(withoutOverrides(payload)).eq("id", id));
-  }
+  const { error, overridesDropped, brandDropped } = await writeDroppingMissing(payload, (p) =>
+    admin.from("products").update(p).eq("id", id)
+  );
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   // Don't claim a clean save when the four Additional Details figures were
   // silently dropped because the migration hasn't been run — that's exactly
   // the "input that discards what you typed" this feature existed to avoid.
-  return NextResponse.json({ ok: true, overridesDropped });
+  return NextResponse.json({ ok: true, overridesDropped, brandDropped });
 }

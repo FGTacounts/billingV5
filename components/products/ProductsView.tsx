@@ -71,6 +71,7 @@ const COMBO_MAX_QTY = 999;
 // batch-fetched only when one of these is active — see insightColumns).
 type ColumnKey =
   | "category"
+  | "brand"
   | "cost"
   | "stock_on_hand"
   | "rack_location"
@@ -85,6 +86,7 @@ type ColumnKey =
   | "gp";
 const ALL_COLUMNS: ColumnKey[] = [
   "category",
+  "brand",
   "cost",
   "stock_on_hand",
   "rack_location",
@@ -101,6 +103,7 @@ const ALL_COLUMNS: ColumnKey[] = [
 const INSIGHT_COLUMNS: ColumnKey[] = ["vac", "vacChina", "sad", "shd", "sale", "sold", "gp"];
 const COLUMN_LABELS: Record<ColumnKey, string> = {
   category: t("products.category"),
+  brand: t("products.brand"),
   cost: t("products.cost"),
   stock_on_hand: t("products.stockOnHand"),
   rack_location: t("products.rack"),
@@ -689,7 +692,11 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
               <div className="p-4 flex flex-col justify-center min-w-0">
                 <div className="text-caption font-semibold text-secondary">{p.sku}</div>
                 <div className="text-headline font-semibold truncate">{p.name}</div>
-                {p.category && <div className="text-caption text-secondary truncate mt-0.5">{p.category}</div>}
+                {(p.brand || p.category) && (
+                  <div className="text-caption text-secondary truncate mt-0.5">
+                    {[p.brand, p.category].filter(Boolean).join(" · ")}
+                  </div>
+                )}
                 <div className="text-title font-bold tabular-nums mt-2">{formatAed(p.price)}</div>
                 {isManager && p.stock_on_hand != null && (
                   <div className="text-caption text-secondary tabular-nums mt-1">{t("products.sohWithColon", { value: p.stock_on_hand })}</div>
@@ -815,6 +822,9 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
                           }
                           className="px-4 py-3"
                         >
+                          {p.brand && (
+                            <div className="text-caption text-secondary mb-2">{t("products.brandWithValue", { value: p.brand })}</div>
+                          )}
                           {p.category && (
                             <div className="text-caption text-secondary mb-2">{t("products.categoryWithValue", { value: p.category })}</div>
                           )}
@@ -1004,6 +1014,7 @@ function ProductEditor({
     sku: product?.sku ?? "",
     name: product?.name ?? "",
     category: product?.category ?? "",
+    brand: product?.brand ?? "",
     price: product?.price ?? 0,
     cost: product?.cost ?? 0,
     default_qty: product?.default_qty ?? 12,
@@ -1034,6 +1045,7 @@ function ProductEditor({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [categories, setCategories] = useState<string[]>([]);
+  const [brands, setBrands] = useState<string[]>([]);
   // VAC / VAC (China) / stock arrival + holding days are computed from
   // purchase history (purchases.landing_cost / china_cost / grn_date) and
   // stock ÷ avg monthly sold. `insight` is that computed baseline — it's
@@ -1099,6 +1111,7 @@ function ProductEditor({
       .then((all) => {
         setCatalogue(all);
         setCategories([...new Set(all.map((p) => p.category).filter(Boolean) as string[])].sort());
+        setBrands([...new Set(all.map((p) => p.brand).filter(Boolean) as string[])].sort());
       })
       .catch(() => {});
     if (product) {
@@ -1336,6 +1349,7 @@ function ProductEditor({
       const payload = {
         ...form,
         category: form.category || null,
+        brand: form.brand.trim() || null,
         vac_override: num(form.vac_override),
         vac_china_override: num(form.vac_china_override),
         stock_arrival_date: form.stock_arrival_date || null,
@@ -1347,6 +1361,7 @@ function ProductEditor({
       if (result?.overridesDropped) {
         toast.error(t("products.overridesDropped"));
       }
+      if (result?.brandDropped) toast.error(t("products.brandDropped"));
 
       if (photo) {
         const body = new FormData();
@@ -1439,6 +1454,20 @@ function ProductEditor({
         <datalist id="product-categories">
           {categories.map((c) => (
             <option key={c} value={c} />
+          ))}
+        </datalist>
+        <Label>{t("products.brand")}</Label>
+        <input
+          list="product-brands"
+          className="w-full px-3.5 py-2.5 rounded-card border border-hairline bg-surface text-subhead outline-none focus:border-accent"
+          placeholder={t("products.brandPlaceholder")}
+          aria-label={t("products.brand")}
+          value={form.brand}
+          onChange={(e) => setForm({ ...form, brand: e.target.value })}
+        />
+        <datalist id="product-brands">
+          {brands.map((b) => (
+            <option key={b} value={b} />
           ))}
         </datalist>
       </div>
@@ -1828,6 +1857,8 @@ function renderProductColumn(p: Product, col: ColumnKey, insight?: ProductInsigh
   switch (col) {
     case "category":
       return p.category ?? t("products.noValue");
+    case "brand":
+      return p.brand ?? t("products.noValue");
     case "cost":
       return p.cost != null ? formatAed(p.cost) : t("products.noValue");
     case "stock_on_hand":
@@ -1997,6 +2028,10 @@ function ProductDetailSheet({
           <Label>{t("products.category")}</Label>
           <div className="px-3.5 py-2.5 rounded-card border border-hairline bg-canvas text-subhead">
             {product.category ?? t("common.notSet")}
+          </div>
+          <Label>{t("products.brand")}</Label>
+          <div className="px-3.5 py-2.5 rounded-card border border-hairline bg-canvas text-subhead">
+            {product.brand ?? t("common.notSet")}
           </div>
         </div>
 

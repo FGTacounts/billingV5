@@ -37,7 +37,7 @@ export async function createProduct(
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? t("products.createFailed"));
-  return { overridesDropped: Boolean(data.overridesDropped) };
+  return { overridesDropped: Boolean(data.overridesDropped), brandDropped: Boolean(data.brandDropped) };
 }
 
 export async function updateProduct(
@@ -54,7 +54,7 @@ export async function updateProduct(
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? t("products.updateFailed"));
-  return { overridesDropped: Boolean(data.overridesDropped) };
+  return { overridesDropped: Boolean(data.overridesDropped), brandDropped: Boolean(data.brandDropped) };
 }
 
 export interface StockGroupMember {

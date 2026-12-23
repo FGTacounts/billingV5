@@ -24,6 +24,8 @@ interface Dataset {
   key: string;
   table: string;
   columns: string;
+  /** Added to `columns` when the database has it; left out when it does not. */
+  optionalColumn?: string;
   orderBy?: string;
 }
 
@@ -41,6 +43,7 @@ const DATASETS: Dataset[] = [
     // name, and the category column really is capitalised in the schema.
     columns:
       'id, sku, description, price, stock_on_hand, default_qty, rack_location, "Product_category", is_active',
+    optionalColumn: "brand", // RUN-ME-57
     orderBy: "sku",
   },
   {
@@ -79,11 +82,15 @@ export async function GET() {
       // A single read stops at 1,000 rows, which left the newest orders out
       // of the backup. Paged, with id breaking ties so no row is skipped.
       try {
-        const data = await fetchAllPages((from, to) => {
-          let query = supabase.from(set.table).select(set.columns);
-          if (set.orderBy) query = query.order(set.orderBy);
-          return query.order("id").range(from, to);
-        });
+        const read = (columns: string) =>
+          fetchAllPages((from, to) => {
+            let query = supabase.from(set.table).select(columns);
+            if (set.orderBy) query = query.order(set.orderBy);
+            return query.order("id").range(from, to);
+          });
+        const data = set.optionalColumn
+          ? await read(`${set.columns}, ${set.optionalColumn}`).catch(() => read(set.columns))
+          : await read(set.columns);
         return { set, data, error: null as { message: string } | null };
       } catch (e) {
         return { set, data: null, error: { message: (e as { message?: string })?.message ?? String(e) } };

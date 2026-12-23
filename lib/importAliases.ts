@@ -46,6 +46,7 @@ export const PRODUCT_ALIASES: Record<string, string[]> = {
   rack_location: ["rack"],
   barcode: [],
   category: ["product_category"],
+  brand: ["brand_name"],
   is_active: ["active"],
   vac_override: ["vac", "vac_landing_cost"],
   vac_china_override: ["vac_china", "vac_(china)", "vac_china_(¥)"],

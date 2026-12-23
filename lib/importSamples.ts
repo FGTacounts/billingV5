@@ -66,6 +66,7 @@ export const PRODUCT_SAMPLE_HEADERS: SampleHeader[] = [
   { key: "Rack" },
   { key: "BARCODE" },
   { key: "Category" },
+  { key: "Brand" },
   { key: "Active" },
   // The product form's manager fields (VAC, VAC China, stock arrival date,
   // stock holding days) — blank keeps working them out from purchases.
@@ -96,6 +97,7 @@ export const PRODUCT_SAMPLE_EXAMPLE: Example = {
   Rack: "A1",
   BARCODE: "6290000000000",
   Category: "Example category",
+  Brand: "Example brand",
   Active: "yes",
   VAC: 14.5,
   "VAC China": 60,

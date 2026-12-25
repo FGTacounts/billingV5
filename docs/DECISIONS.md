@@ -6674,3 +6674,22 @@ Both the dates should be shown and fixed to the equations".
 - Checked: SQL on PGlite, `npm run test:grn`, the import route on made-up rows,
   the web screens on made-up data, app tests on iPhone and a Mac build. Not
   checked on a signed-in session.
+
+## 2026-12-25 — Product details filled from the stock workbook (RUN-ME-58-WITH-product-details)
+
+Owner: "i want you to include the other/extra details of this product to the
+sql, compared with the SKU", with the stock workbook of 09.05.2026 and the
+app's product export.
+
+- One file to run: RUN-ME-58 unchanged, then the details. Local only and
+  gitignored: supplier names and RMB costs, and the repository is public.
+- Matched on SKU against the export: every SKU in the sheet is in the app (five
+  differ only in capitals). Not filled: products the sheet does not list.
+- Fills supplier, COO, RMB cost, ctn qty, CBM, weight, HS code and GRN date
+  only where the app has nothing. Stock, cost and price are not touched.
+- 0 in the sheet means blank. A SKU listed twice takes its first row.
+- Left out as errors: 37 GRN dates later than the sheet itself, and the CBM and
+  weight of TTS5020. One ctn qty typed as "]" is taken from the older tab.
+- Supplier labels are kept as written, also where the year looks dragged down.
+- Checked on PGlite with the full export: every value, nothing overwritten, a
+  second run changes nothing. Not run on the live database.

@@ -41,3 +41,5 @@ next-env.d.ts
 /scratchpad/RUN-ME-52-past-invoices/
 # Per-invoice cost of past invoices (cost prices are hidden). (2026-11-30)
 /scratchpad/RUN-ME-53-past-invoice-costs.sql
+# RUN-ME-58 plus every product's supplier and RMB cost. (2026-12-25)
+/scratchpad/RUN-ME-58-WITH-product-details.sql

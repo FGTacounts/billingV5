@@ -2,9 +2,12 @@
 
 ## 2026-12-25 — GRN dates and the Extra section
 
-**Run `scratchpad/RUN-ME-58-grn-dates-and-product-extras.sql`** (Supabase →
-SQL Editor; check the address bar says isdeheipdfmwzmmnnidr). Every row of the
-result should say OK; the last row lists the SKUs marked as made in the UAE.
+**Run `scratchpad/RUN-ME-58-WITH-product-details.sql`** (Supabase → SQL Editor;
+check the address bar says isdeheipdfmwzmmnnidr). It is RUN-ME-58 plus the
+details from the stock workbook of 09.05.2026, matched on SKU. The result says
+how many products got each detail; the last row lists the SKUs marked UAE. It
+stays on this Mac — it is not in GitHub (supplier names and costs). The plain
+RUN-ME-58-grn-dates-and-product-extras.sql is then not needed.
 Then deploy the web app and put the new app build on the devices.
 
 - Each arrival of stock keeps its own GRN date. A product shows every GRN, how

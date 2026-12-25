@@ -93,6 +93,19 @@ export const ORDER_ALIASES: Record<string, string[]> = {
   note: ["notes", "remark", "remarks", "comment", "comments"],
 };
 
+// E-commerce (Amazon / noon): our own samples and month export, and the
+// marketplaces' own words for the same columns.
+export const ECOMMERCE_ALIASES: Record<string, string[]> = {
+  line_no: ["line", "line_number"],
+  date: ["order_date", "billed_on", "bill_date"],
+  order_ref: ["order_no", "order_number", "order_id", "order", "amazon_order_id"],
+  sku: ["article", "article_no", "item_no", "item_code", "product_code"],
+  qty: ["quantity", "qnty", "pcs", "units"],
+  sold_qty: ["sold", "sold_quantity", "quantity_sold"],
+  received: ["received_total", "received_amount", "amount_received", "total_received"],
+  note: ["notes", "remark", "remarks"],
+};
+
 // Expenses <- V5.0 Reports.xlsx, FIXED/VARIABLE EXPENSE + PURCHASE sheets.
 export const EXPENSE_ALIASES: Record<string, string[]> = {
   type: [],

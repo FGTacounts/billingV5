@@ -14,6 +14,7 @@ export type NavIconKey =
   | "orders"
   | "sales"
   | "expense"
+  | "ecommerce"
   | "payments"
   | "invoices"
   | "reports"
@@ -33,6 +34,7 @@ const ALL = {
   orders: { href: "/orders", label: t("nav.orders"), icon: "orders" },
   sales: { href: "/sales", label: t("nav.sales"), icon: "sales" },
   expense: { href: "/expense", label: t("nav.expense"), icon: "expense" },
+  ecommerce: { href: "/ecommerce", label: t("nav.ecommerce"), icon: "ecommerce" },
   payments: { href: "/payments", label: t("nav.payments"), icon: "payments" },
   invoices: { href: "/invoices", label: t("nav.invoices"), icon: "invoices" },
   reports: { href: "/reports", label: t("nav.reports"), icon: "reports" },
@@ -60,6 +62,7 @@ const BY_ROLE: Record<UserRole, NavItem[]> = {
     ALL.products,
     ALL.orders,
     ALL.sales,
+    ALL.ecommerce,
     ALL.expense,
     ALL.payments,
     ALL.invoices,
@@ -75,6 +78,7 @@ const BY_ROLE: Record<UserRole, NavItem[]> = {
     ALL.products,
     ALL.orders,
     ALL.sales,
+    ALL.ecommerce,
     ALL.expense,
     ALL.payments,
     ALL.invoices,

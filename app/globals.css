@@ -332,6 +332,112 @@ html {
   animation: riseIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* ---- E-commerce: each marketplace's own colours ------------------------
+   Owner, 2026-12-25: "Amazon and noon (use their brand theme for creating
+   the whole page)". components/ecommerce/EcommerceView puts data-marketplace
+   on its page and, while it is open, on <body>, so the canvas, the menu and
+   the sheets (which render straight into <body>) follow. Everything shared
+   keeps reading the same tokens; only the band, the tabs and the main button
+   have tokens of their own. Accent = the marketplace's link colour.
+   Colours only: no logo is copied. Mirrored in the app's EcommerceTheme. */
+[data-marketplace="amazon"] {
+  --bg-canvas: oklch(0.944 0.003 197);
+  --bg-surface: oklch(1 0 0);
+  --text-primary: oklch(0.175 0.003 197);
+  --text-secondary: oklch(0.461 0.004 197);
+  --text-secondary-rgb: 86 89 89;
+  --accent: oklch(0.505 0.09 216);
+  --accent-strong: oklch(0.428 0.077 218);
+  --accent-rgb: 0 113 133;
+  --mp-band: oklch(0.211 0.018 256);
+  --mp-band-ink: oklch(1 0 0);
+  --mp-strip: oklch(0.301 0.032 254);
+  --mp-strip-ink: oklch(1 0 0);
+  --mp-mark: oklch(0.772 0.174 65);
+  --mp-strip-mark: oklch(0.772 0.174 65);
+  --mp-cta: oklch(0.889 0.18 96);
+  --mp-cta-hover: oklch(0.853 0.175 93);
+  --mp-cta-ink: oklch(0.175 0.003 197);
+}
+[data-marketplace="noon"] {
+  --bg-canvas: oklch(0.968 0.005 275);
+  --bg-surface: oklch(1 0 0);
+  --text-primary: oklch(0.251 0.029 273);
+  --text-secondary: oklch(0.504 0.023 270);
+  --text-secondary-rgb: 95 100 114;
+  --accent: oklch(0.549 0.192 265);
+  --accent-strong: oklch(0.472 0.177 265);
+  --accent-rgb: 56 102 223;
+  --mp-band: oklch(0.932 0.197 105);
+  --mp-band-ink: oklch(0.251 0.029 273);
+  --mp-strip: oklch(1 0 0);
+  --mp-strip-ink: oklch(0.251 0.029 273);
+  --mp-mark: oklch(0.251 0.029 273);
+  --mp-strip-mark: oklch(0.251 0.029 273);
+  --mp-cta: oklch(0.549 0.192 265);
+  --mp-cta-hover: oklch(0.472 0.177 265);
+  --mp-cta-ink: oklch(1 0 0);
+}
+:root[data-theme="dark"] [data-marketplace="amazon"] {
+  --bg-canvas: oklch(0.167 0.012 254);
+  --bg-surface: oklch(0.245 0.022 254);
+  --glass-surface: oklch(0.245 0.022 254 / 0.92);
+  --text-primary: oklch(0.963 0.002 197);
+  --text-secondary: oklch(0.751 0.011 220);
+  --text-secondary-rgb: 167 176 179;
+  --accent: oklch(0.767 0.101 214);
+  --accent-strong: oklch(0.82 0.09 214);
+  --accent-rgb: 92 196 218;
+}
+:root[data-theme="dark"] [data-marketplace="noon"] {
+  --bg-canvas: oklch(0.187 0.011 268);
+  --bg-surface: oklch(0.248 0.016 269);
+  --glass-surface: oklch(0.248 0.016 269 / 0.92);
+  --text-primary: oklch(0.963 0.003 270);
+  --text-secondary: oklch(0.739 0.021 273);
+  --text-secondary-rgb: 166 170 184;
+  --accent: oklch(0.76 0.122 268);
+  --accent-strong: oklch(0.82 0.09 268);
+  --accent-rgb: 143 174 255;
+  --mp-strip: oklch(0.248 0.016 269);
+  --mp-strip-ink: oklch(0.963 0.003 270);
+  --mp-strip-mark: oklch(0.932 0.197 105);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-marketplace="amazon"] {
+    --bg-canvas: oklch(0.167 0.012 254);
+    --bg-surface: oklch(0.245 0.022 254);
+    --glass-surface: oklch(0.245 0.022 254 / 0.92);
+    --text-primary: oklch(0.963 0.002 197);
+    --text-secondary: oklch(0.751 0.011 220);
+    --text-secondary-rgb: 167 176 179;
+    --accent: oklch(0.767 0.101 214);
+    --accent-strong: oklch(0.82 0.09 214);
+    --accent-rgb: 92 196 218;
+  }
+  :root:not([data-theme="light"]) [data-marketplace="noon"] {
+    --bg-canvas: oklch(0.187 0.011 268);
+    --bg-surface: oklch(0.248 0.016 269);
+    --glass-surface: oklch(0.248 0.016 269 / 0.92);
+    --text-primary: oklch(0.963 0.003 270);
+    --text-secondary: oklch(0.739 0.021 273);
+    --text-secondary-rgb: 166 170 184;
+    --accent: oklch(0.76 0.122 268);
+    --accent-strong: oklch(0.82 0.09 268);
+    --accent-rgb: 143 174 255;
+    --mp-strip: oklch(0.248 0.016 269);
+    --mp-strip-ink: oklch(0.963 0.003 270);
+    --mp-strip-mark: oklch(0.932 0.197 105);
+  }
+}
+.mp-cta {
+  background-color: var(--mp-cta) !important;
+  color: var(--mp-cta-ink) !important;
+}
+.mp-cta:hover {
+  background-color: var(--mp-cta-hover) !important;
+}
+
 /* Skeletons: a sweeping sheen rather than a flat pulse, which reads as
    "loading" instead of "broken". */
 @keyframes shimmer {

@@ -147,6 +147,43 @@ export const ORDER_SAMPLE_EXAMPLE: Example = {
   Note: "Deliver before noon",
 };
 
+// E-commerce: a day's products, a few orders at a time. The example articles
+// are ones no product is called: a sample uploaded with them left in is
+// refused instead of taking real stock.
+export const ECOMMERCE_DAILY_HEADERS: SampleHeader[] = [
+  { key: "Date", numFmt: "@" },
+  { key: "Article", required: true },
+  { key: "Quantity", required: true },
+  { key: "Received Total" },
+  { key: "Note" },
+];
+
+export function ecommerceDailyExamples(today: string): Example[] {
+  return [
+    { Date: today, Article: "EXAMPLE-1", Quantity: 2, "Received Total": "", Note: "" },
+    { Date: today, Article: "EXAMPLE-2", Quantity: 1, "Received Total": 45.5, Note: "Amount known already" },
+  ];
+}
+
+// E-commerce: many orders at once. An order with several articles takes one
+// row for each, all with its order number. Text, so Excel keeps every digit.
+export const ECOMMERCE_ORDERS_HEADERS: SampleHeader[] = [
+  { key: "Order No", required: true, numFmt: "@" },
+  { key: "Date", numFmt: "@" },
+  { key: "Article", required: true },
+  { key: "Quantity", required: true },
+  { key: "Received Total" },
+  { key: "Note" },
+];
+
+export function ecommerceOrdersExamples(today: string): Example[] {
+  return [
+    { "Order No": "407-1234567-1234567", Date: today, Article: "EXAMPLE-1", Quantity: 1, "Received Total": "", Note: "" },
+    { "Order No": "407-1234567-1234567", Date: today, Article: "EXAMPLE-2", Quantity: 2, "Received Total": "", Note: "" },
+    { "Order No": "407-7654321-7654321", Date: today, Article: "EXAMPLE-1", Quantity: 3, "Received Total": 119, Note: "" },
+  ];
+}
+
 export const EXPENSE_SAMPLE_HEADERS: SampleHeader[] = [
   { key: "TYPE", required: true },
   { key: "Category", required: true },

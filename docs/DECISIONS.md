@@ -6712,3 +6712,51 @@ components/products/CountryStock.tsx and `CountryStockSection.isShown` to true
 in the app's Billing/CountryStock.swift. The figures, the API and the
 database are untouched, and so is "Stock from" on orders — Rejected: deleting the code; hiding overseas
 stock on orders too (not asked for, and existing overseas orders need it).
+
+## 2026-12-25 — E-commerce tab: Amazon and noon (RUN-ME-59)
+
+Owner: "make an E-commerce Tab. Products go to amazon/noon seller and FBA …
+the products billed here are removed from the stock. Sales are not added until
+the end of the month or whenever the manager does it … Two main: Amazon and
+noon (use their brand theme for creating the whole page) and then a sub
+category for each."
+
+- A line is billed first (the stock leaves), sold later (it goes on an invoice
+  at what the marketplace paid). Until then it is in no sales figure. Nothing
+  has a price when it is billed: "the prices received changes almost every
+  order".
+- Adding sales makes one normal numbered invoice to Amazon or noon, from the
+  lines whose amount is known (owner). So Sales, Dashboard, Reports and GP
+  count it with no change to them, and it shows as owed until a payment is
+  logged — Rejected: a separate sales figure every report would have to add.
+- The amount received is before VAT; VAT is added on top (owner): 119.00
+  received is 119.00 of sales and 5.95 VAT.
+- The amount is for the whole line, not per piece: that is what a statement
+  gives. A line whose amount does not divide evenly is split on the invoice so
+  its total is exact to the fil.
+- Cost is taken when the line is billed, so GP is against the cost of the piece
+  that left, not the month-end one.
+- Fewer sold than billed: type the pieces sold. The rest stays waiting. Pieces
+  that came back go on the shelf with "Put back in stock".
+- Undo moves the invoice to the Trash and its lines wait again; no stock moves,
+  as none moved when it was made. Deleting or un-approving that invoice in
+  Orders does put stock back, as for any order; those lines then read "Stock
+  returned" rather than being billed twice.
+- One Import reads all three sheets. A row with a Line No (the month's export)
+  brings back an amount; any other row bills a product. All or nothing: one bad
+  row and nothing is imported. Rows that look billed already are asked about.
+- The samples use articles that do not exist, so uploading one unedited cannot
+  take stock.
+- Invoice date: the month's last day, or today while the month is running.
+- Managers and admins only, in the database as well as on the page: the table
+  takes no direct writes from anyone, and nobody else can read it.
+- noon's own-warehouse tab is called FBN, noon's name for what Amazon calls
+  FBA (our reading; the owner wrote "FBA").
+- Brand theme: colours only, as tokens under `[data-marketplace]`; the names
+  are set as text. No logo is copied. In the Mac app the page wears the colours
+  and the sidebar keeps the app's; on the web the menu changes too.
+- Amazon and noon must be in Customers to be invoiced; not created here.
+- Checked: the SQL on PGlite (51 checks), `npm run test:ecommerce`,
+  `test:tenancy`, a production build, the web screens on made-up data in both
+  themes and on a phone width, app tests and builds. Not checked on a signed-in
+  session.

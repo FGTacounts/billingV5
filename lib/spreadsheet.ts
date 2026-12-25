@@ -83,12 +83,20 @@ export async function downloadSampleCsv(
   headers: SampleHeader[],
   example: Record<string, string | number>
 ) {
+  const buffer = await buildSampleXlsx(headers, [example]);
+  saveBlob(new Blob([buffer], { type: XLSX_MIME }), toXlsxName(filename));
+}
+
+/** The sample workbook itself. Runs on the server too (app/api/ecommerce/sheet), where the phone gets it from. */
+export async function buildSampleXlsx(headers: SampleHeader[], examples: Record<string, string | number>[]) {
   const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   const sheet = wb.addWorksheet("Data");
   const labels = headers.map((h) => (h.required ? `${h.key} *` : h.key));
   const headerRow = sheet.addRow(labels);
-  sheet.addRow(headers.map((h) => (h.formula ? null : example[h.key] ?? "")));
+  for (const example of examples) {
+    sheet.addRow(headers.map((h) => (h.formula ? null : example[h.key] ?? "")));
+  }
   headerRow.font = { bold: true };
   const colOf = (key: string) => colLetter(headers.findIndex((x) => x.key === key) + 1);
   // Rows a worked-out column (Margin) is filled down to, so it is there on
@@ -112,7 +120,10 @@ export async function downloadSampleCsv(
     }
     // Each column as wide as its widest entry (header or example), so
     // nothing is cut off and nothing needs widening by hand.
-    const widest = Math.max(labels[i].length, String(h.formula ? "100%" : example[h.key] ?? "").length);
+    const widest = Math.max(
+      labels[i].length,
+      ...examples.map((example) => String(h.formula ? "100%" : example[h.key] ?? "").length)
+    );
     column.width = Math.min(50, Math.max(8, widest + 3));
   });
   sheet.views = [{ state: "frozen", ySplit: 1 }];
@@ -142,13 +153,12 @@ export async function downloadSampleCsv(
     t("ui.sampleLegendRequired"),
     t("ui.sampleLegendHalfFilled"),
     t("ui.sampleLegendUpload"),
-    t("ui.sampleLegendExample"),
+    examples.length === 1 ? t("ui.sampleLegendExample") : t("ui.sampleLegendExamples", { last: examples.length + 1 }),
   ]) {
     legend.addRow([line]);
   }
 
-  const buffer = await wb.xlsx.writeBuffer();
-  saveBlob(new Blob([buffer], { type: XLSX_MIME }), toXlsxName(filename));
+  return wb.xlsx.writeBuffer();
 }
 
 // A table already on screen saved as .xlsx (2026-11-30, owner: "Make all the
@@ -167,7 +177,7 @@ export async function downloadTableXlsx(filename: string, head: string[], rows: 
   saveBlob(new Blob([buffer], { type: XLSX_MIME }), toXlsxName(filename));
 }
 
-const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 function toXlsxName(filename: string): string {
   return /\.(csv|xlsx?)$/i.test(filename) ? filename.replace(/\.(csv|xlsx?)$/i, ".xlsx") : `${filename}.xlsx`;

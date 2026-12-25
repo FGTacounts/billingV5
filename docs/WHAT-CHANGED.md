@@ -1,5 +1,25 @@
 # What changed, and what you need to do
 
+## 2026-12-25 — E-commerce tab: Amazon and noon
+
+**Run `scratchpad/RUN-ME-59-ecommerce.sql`** (Supabase → SQL Editor; check the
+address bar says isdeheipdfmwzmmnnidr). It adds one table and changes no
+existing row. Then deploy the web app and put the new app build on the devices.
+Until it is run, the tab only says it is not switched on.
+
+Also: **have a customer for Amazon and one for noon in Customers.** The
+month's invoice is made out to them.
+
+- New tab after Sales, managers and admins only. Amazon (Seller, FBA) and noon
+  (Seller, FBN), each page in that marketplace's colours.
+- Bill products: the stock comes off at once. Nothing is a sale yet.
+- Lines are grouped by month. Type what you received per line, or export the
+  month, fill in Received Total and import it back.
+- Add sales, whenever you like: one invoice from the lines with an amount,
+  VAT added on top. It then counts in Sales, Dashboard, Reports and GP.
+- Undo an invoice, or put returned pieces back in stock.
+- Two sample sheets: daily products, and large orders.
+
 ## 2026-12-25 — GRN dates and the Extra section
 
 **Run `scratchpad/RUN-ME-58-WITH-product-details.sql`** (Supabase → SQL Editor;

@@ -12,7 +12,8 @@
     "test:prices": "node scripts/test-customer-prices.mjs",
     "test:paging": "node --experimental-strip-types scripts/test-paging.mjs",
     "test:sheets": "node --experimental-strip-types scripts/test-sheet-values.mjs",
-    "test:grn": "node --experimental-strip-types scripts/test-grn.mjs"
+    "test:grn": "node --experimental-strip-types scripts/test-grn.mjs",
+    "test:ecommerce": "node --experimental-strip-types scripts/test-ecommerce.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",

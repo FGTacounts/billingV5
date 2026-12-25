@@ -20,6 +20,7 @@ export const DEFAULT_NAV_KEYS: Record<string, string> = {
   "/invoices": "i",
   "/reports": "r",
   "/expense": "e",
+  "/ecommerce": "m",
   "/planning": "l",
   "/settings": ",",
 };

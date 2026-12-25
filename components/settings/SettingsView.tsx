@@ -374,6 +374,7 @@ function NavShortcutsSection() {
     { href: "/invoices", label: t("nav.invoices") },
     { href: "/reports", label: t("nav.reports") },
     { href: "/expense", label: t("nav.expense") },
+    { href: "/ecommerce", label: t("nav.ecommerce") },
     { href: "/settings", label: t("nav.settings") },
   ];
 

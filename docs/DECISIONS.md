@@ -6693,3 +6693,9 @@ app's product export.
 - Supplier labels are kept as written, also where the year looks dragged down.
 - Checked on PGlite with the full export: every value, nothing overwritten, a
   second run changes nothing. Not run on the live database.
+- Brand names added to the same file (owner, same day: "Add brand names"), from
+  the sheet's second BRAND NAME column, all in capitals so one brand is not
+  listed twice. Only where the app has no brand; four products whose brand read
+  "yes" (the Active value, typed one column over) are corrected. GENERIC and
+  GENERAL are kept as written. Running it after the first version adds only the
+  brands — checked on PGlite.

@@ -13,7 +13,7 @@ import { toast } from "@/lib/toast";
 // One product billed. On a wide screen a table row; on a phone two rows, the
 // product and then its figures.
 const COLUMNS =
-  "lg:grid-cols-[84px_minmax(0,1fr)_minmax(0,190px)_52px_84px_132px_132px_44px] lg:gap-x-4 lg:items-center";
+  "xl:grid-cols-[84px_minmax(0,1fr)_minmax(0,190px)_52px_84px_132px_132px_44px] xl:gap-x-4 xl:items-center";
 
 export function LineHeadings() {
   const heads = [
@@ -26,7 +26,7 @@ export function LineHeadings() {
     ["ecommerce.colStatus", ""],
   ] as const;
   return (
-    <div aria-hidden className={`hidden lg:grid px-4 py-2.5 border-b border-hairline ${COLUMNS}`}>
+    <div aria-hidden className={`hidden xl:grid px-4 py-2.5 border-b border-hairline ${COLUMNS}`}>
       {heads.map(([key, align]) => (
         <span key={key} className={`text-caption font-semibold text-secondary ${align}`}>
           {t(key)}
@@ -37,7 +37,7 @@ export function LineHeadings() {
 }
 
 const INPUT =
-  "w-full min-h-[44px] lg:min-h-[36px] px-3 rounded-chip border border-hairline bg-canvas text-subhead text-end tabular-nums outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition";
+  "w-full min-h-[44px] xl:min-h-[36px] px-3 rounded-chip border border-hairline bg-canvas text-subhead text-end tabular-nums outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition";
 
 function LineRow({
   line,
@@ -88,30 +88,30 @@ function LineRow({
 
   return (
     <li
-      className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] gap-x-3 gap-y-2 items-end px-4 py-3 lg:py-2 border-b border-hairline last:border-b-0 ${COLUMNS}`}
+      className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] gap-x-3 gap-y-2 items-end px-4 py-3 xl:py-2 border-b border-hairline last:border-b-0 ${COLUMNS}`}
     >
-      <span className="hidden lg:block text-caption text-secondary tabular-nums">{shortDate(line.billed_on)}</span>
-      <div className="col-span-3 lg:col-span-1 min-w-0">
+      <span className="hidden xl:block text-caption text-secondary tabular-nums">{shortDate(line.billed_on)}</span>
+      <div className="col-span-3 xl:col-span-1 min-w-0">
         <div className="flex items-start justify-between gap-3">
           <span className="text-subhead font-semibold truncate">{line.sku}</span>
-          <span className="lg:hidden shrink-0">
+          <span className="xl:hidden shrink-0">
             <Status line={line} />
           </span>
         </div>
         <div className="text-caption text-secondary truncate">{line.description}</div>
-        <div className="lg:hidden text-caption text-secondary tabular-nums">
+        <div className="xl:hidden text-caption text-secondary tabular-nums">
           {[shortDate(line.billed_on), t("ecommerce.pieces", { count: line.qty }), line.order_ref]
             .filter(Boolean)
             .join(" · ")}
         </div>
         {line.note && <div className="text-caption text-secondary truncate">{line.note}</div>}
       </div>
-      <span className="hidden lg:block text-caption text-secondary tabular-nums truncate" title={line.order_ref ?? undefined}>
+      <span className="hidden xl:block text-caption text-secondary tabular-nums truncate" title={line.order_ref ?? undefined}>
         {line.order_ref ?? t("common.notSet")}
       </span>
-      <span className="hidden lg:block text-subhead tabular-nums text-end">{line.qty}</span>
-      <label className="block lg:text-end">
-        <span className="lg:hidden block text-caption text-secondary mb-1">{t("ecommerce.colSold")}</span>
+      <span className="hidden xl:block text-subhead tabular-nums text-end">{line.qty}</span>
+      <label className="block xl:text-end">
+        <span className="xl:hidden block text-caption text-secondary mb-1">{t("ecommerce.colSold")}</span>
         {open ? (
           <input
             {...field}
@@ -125,8 +125,8 @@ function LineRow({
           <span className="text-subhead tabular-nums">{line.qty}</span>
         )}
       </label>
-      <label className="block lg:text-end">
-        <span className="lg:hidden block text-caption text-secondary mb-1">{t("ecommerce.colReceived")}</span>
+      <label className="block xl:text-end">
+        <span className="xl:hidden block text-caption text-secondary mb-1">{t("ecommerce.colReceived")}</span>
         {open ? (
           <input
             {...field}
@@ -141,7 +141,7 @@ function LineRow({
           <span className="text-subhead font-semibold tabular-nums">{formatAed(line.received ?? 0)}</span>
         )}
       </label>
-      <span className="hidden lg:block">
+      <span className="hidden xl:block">
         <Status line={line} />
       </span>
       {open ? (
@@ -149,7 +149,7 @@ function LineRow({
           onClick={() => onPutBack(line)}
           title={t("ecommerce.putBack")}
           aria-label={t("ecommerce.putBackFor", { sku: line.sku })}
-          className="w-11 h-11 lg:h-9 grid place-items-center rounded-chip text-secondary hover:text-accent hover:bg-accent/12"
+          className="w-11 h-11 xl:h-9 grid place-items-center rounded-chip text-secondary hover:text-accent hover:bg-accent/12"
         >
           <Undo2 size={17} />
         </button>

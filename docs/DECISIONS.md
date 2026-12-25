@@ -6651,11 +6651,9 @@ Both the dates should be shown and fixed to the equations".
   GRN covers (the 60 already there). Receiving stock never changes it. A GRN
   from outside the apps dated on or before it is not counted; one entered in
   the apps always is (`purchases.received_at` tells them apart).
-- Cost stays the weighted average of 18 Dec. Asked whether to move to FIFO
-  cost, the owner answered "the formula is this, but i want to see the GRN date
-  calculation", read as: keep the average, show the dates. The answer could
-  mean the opposite; changing it later means changing receive_stock and
-  recosting, so ask first.
+- Cost stays the weighted average of 18 Dec; only quantities and dates are
+  first in, first out. Confirmed by the owner the same day: "Keep the average"
+  — Rejected: FIFO cost (January pieces at 100, December ones at 120).
 - An import with "add to stock" is now a GRN too (`receive_stock_many`): the
   sheet's GRN Date and Cost belong to the arriving stock, the old stock keeps
   its date, the cost averages. Before, the sheet's date and cost replaced both.

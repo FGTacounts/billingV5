@@ -367,7 +367,7 @@ export default function ProductsView({ isManager, user }: { isManager: boolean; 
   // product, shown beside the UAE figure. Read again with the summary.
   const [overseas, setOverseas] = useState<Map<string, number>>(new Map());
   useEffect(() => {
-    if (!isManager) return;
+    if (!SHOW_COUNTRY_STOCK || !isManager) return;
     fetchOverseasTotals().then(setOverseas).catch(() => {});
   }, [isManager, summaryKey]);
   const reload = useCallback(() => {

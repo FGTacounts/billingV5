@@ -21,7 +21,7 @@ import {
 // the moment it is made, like shared stock, and shown before the database
 // answers; a refusal puts the figures back as they were.
 
-/** Hidden from the product editor (owner, 2026-12-25: "keep it hidden - might
+/** Hidden from the product editor and the products list (owner, 2026-12-25: "keep it hidden - might
  *  need it later"). Set to true to bring it back; nothing else was removed. */
 export const SHOW_COUNTRY_STOCK: boolean = false;
 

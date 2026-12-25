@@ -6632,3 +6632,47 @@ Owner: "Add an option for brand name for the products".
 2026-12-23 — Follow-up. Owner: "place it beside the category option". Category
 and Brand name share one row in the product editor and detail sheet, web and
 app. Their hints are shorter ("Pick or type") so they fit half a phone's width.
+
+## 2026-12-25 — GRN dates, first in first out, and the Extra section (RUN-ME-58)
+
+Owner: "a product has 60pcs [received on january], same product has new stock
+incoming on december, what happens. FIFO + how is this multiple GRN recorded?
+Both the dates should be shown and fixed to the equations".
+- Every arrival is its own GRN (a `purchases` row: date, quantity, cost).
+  Oldest stock is taken as sold first, so what is left is the newest GRNs.
+- What is left of each GRN is worked out from the stock count, never stored
+  (lib/grn.ts; app: GrnBatches.swift). A sale, return or corrected count moves
+  it by itself — Rejected: a per-batch quantity on each GRN, which every sale,
+  edit, return and stock count in two apps would have to keep right.
+- Stock arrival days = average age by pieces left: (30 × 349 + 40 × 20) ÷ 70
+  = 161. Before, the typed date won outright, else the latest GRN. The product
+  editor and detail sheet list each GRN and show the sum.
+- The typed "Stock arrival date" is now called GRN date. It dates the stock no
+  GRN covers (the 60 already there). Receiving stock never changes it. A GRN
+  from outside the apps dated on or before it is not counted; one entered in
+  the apps always is (`purchases.received_at` tells them apart).
+- Cost stays the weighted average of 18 Dec. Asked whether to move to FIFO
+  cost, the owner answered "the formula is this, but i want to see the GRN date
+  calculation", read as: keep the average, show the dates. The answer could
+  mean the opposite; changing it later means changing receive_stock and
+  recosting, so ask first.
+- An import with "add to stock" is now a GRN too (`receive_stock_many`): the
+  sheet's GRN Date and Cost belong to the arriving stock, the old stock keeps
+  its date, the cost averages. Before, the sheet's date and cost replaced both.
+  "Keep" and "replace" are unchanged. One arrival per shared shelf, as before.
+- Extra (closed by default): supplier, COO, RMB cost, ctn qty, CBM, weight, HS
+  code. One set per product, not per GRN (owner). RMB cost IS the old VAC
+  (China), renamed and moved; no second column (owner). CBM and weight are
+  taken as per carton — an assumption, said on the labels.
+- Managers and admins only, like cost: no SELECT grant on `products`, blank for
+  staff in `products_safe`.
+- COO: RUN-ME-58 fills UAE where the description has "cleanser", China
+  elsewhere, and lists what it marked UAE. New products start as China.
+- In the import, sample and Excel/CSV export. Old headings (VAC China, Stock
+  Arrival Date / Days) are still read. Not columns in Adjust view, and a
+  recorded GRN cannot be edited or deleted: not asked for.
+- Both apps work before RUN-ME-58 is run: Extra details are then not stored and
+  the save says so.
+- Checked: SQL on PGlite, `npm run test:grn`, the import route on made-up rows,
+  the web screens on made-up data, app tests on iPhone and a Mac build. Not
+  checked on a signed-in session.

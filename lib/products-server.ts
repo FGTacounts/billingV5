@@ -22,6 +22,12 @@ export function productFromRow(row: any): Product {
     stock_on_hand: row.stock_on_hand ?? null,
     category: row.Product_category ?? null,
     brand: row.brand ?? null,
+    supplier: row.supplier ?? null,
+    country_of_origin: row.country_of_origin ?? null,
+    carton_qty: row.carton_qty ?? null,
+    carton_cbm: row.carton_cbm ?? null,
+    carton_weight_kg: row.carton_weight_kg ?? null,
+    hs_code: row.hs_code ?? null,
     // Manager-entered overrides for the four derived figures. Absent from
     // the row entirely for a non-Manager session (they're cost data), and
     // absent for everyone until the migration runs.
@@ -39,6 +45,24 @@ export function productFromRow(row: any): Product {
 export function isMissingBrandColumn(error: unknown): boolean {
   const message = String((error as { message?: unknown } | null)?.message ?? "");
   return /'brand' column|\bbrand"? (of relation "products" )?does not exist/i.test(message);
+}
+
+// The Extra section's columns (RUN-ME-58). Manager-only, like cost.
+export const EXTRA_KEYS = [
+  "supplier",
+  "country_of_origin",
+  "carton_qty",
+  "carton_cbm",
+  "carton_weight_kg",
+  "hs_code",
+] as const;
+
+/** The database's "no such column" for any of them, as isMissingBrandColumn. */
+export function isMissingExtraColumn(error: unknown): boolean {
+  const message = String((error as { message?: unknown } | null)?.message ?? "");
+  return (
+    /does not exist|schema cache/i.test(message) && EXTRA_KEYS.some((k) => new RegExp(`\\b${k}\\b`).test(message))
+  );
 }
 
 const BASE_MANAGER_COLS =
@@ -103,7 +127,9 @@ export async function fetchProductsServer(
   };
 
   const cols = opts.isManager ? MANAGER_COLS : RESTRICTED_COLS;
-  let { data, error } = await run(cols, true);
+  let { data, error } = await run(opts.isManager ? `${cols}, ${EXTRA_KEYS.join(", ")}` : cols, true);
+  // No Extra columns until scratchpad/RUN-ME-58-grn-dates-and-product-extras.sql.
+  if (error && isMissingExtraColumn(error)) ({ data, error } = await run(cols, true));
   // No brand column until scratchpad/RUN-ME-57-product-brand.sql is run.
   if (error && isMissingBrandColumn(error)) ({ data, error } = await run(cols));
   if (!error) return (data ?? []).map(productFromRow);

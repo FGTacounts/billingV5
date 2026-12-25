@@ -68,12 +68,21 @@ export const PRODUCT_SAMPLE_HEADERS: SampleHeader[] = [
   { key: "Category" },
   { key: "Brand" },
   { key: "Active" },
-  // The product form's manager fields (VAC, VAC China, stock arrival date,
-  // stock holding days) — blank keeps working them out from purchases.
+  // The product form's manager fields (VAC, GRN date, stock holding days) —
+  // blank keeps working them out from purchases. With "add to stock", the GRN
+  // date is that of the stock being added. The older headings "VAC China" and
+  // "Stock Arrival Date" are still read.
   { key: "VAC" },
-  { key: "VAC China" },
-  { key: "Stock Arrival Date", numFmt: "@" },
+  { key: "GRN Date", numFmt: "@" },
   { key: "Stock Holding Days" },
+  // The Extra section. CBM and weight are of one carton.
+  { key: "Supplier" },
+  { key: "COO" },
+  { key: "RMB Cost" },
+  { key: "Ctn Qty" },
+  { key: "CBM" },
+  { key: "Weight (kg)" },
+  { key: "HS Code", numFmt: "@" },
   // Other SKUs this one sells from one stock with, comma-separated, and for a
   // combo the products it is made of ("2x" for two of one in each set). The
   // import ADDS these links; it never takes one away.
@@ -100,9 +109,15 @@ export const PRODUCT_SAMPLE_EXAMPLE: Example = {
   Brand: "Example brand",
   Active: "yes",
   VAC: 14.5,
-  "VAC China": 60,
-  "Stock Arrival Date": "2026-11-15",
+  "GRN Date": "2026-11-15",
   "Stock Holding Days": 45,
+  Supplier: "Example supplier",
+  COO: "China",
+  "RMB Cost": 60,
+  "Ctn Qty": 24,
+  CBM: 0.08,
+  "Weight (kg)": 12.5,
+  "HS Code": "39241000",
   "Shared Stock": "TTS100B",
   "Combo Of": "",
 };

@@ -24,6 +24,8 @@ import NewOrderSheet from "@/components/orders/NewOrderSheet";
 import DrivePhotoBrowser from "./DrivePhotoBrowser";
 import ProductsSummary from "./ProductsSummary";
 import CountryStock from "./CountryStock";
+import { calendarDaysSince } from "@/lib/grn";
+import { ExtraSection, GrnTable } from "@/components/products/ProductExtras";
 import ReceiveStock from "./ReceiveStock";
 import { fetchOverseasTotals } from "@/lib/queries/countryStock";
 import PinnableOptionsButton from "@/components/ui/PinnableOptions";
@@ -1022,6 +1024,14 @@ function ProductEditor({
     barcode: product?.barcode ?? "",
     stock_on_hand: product?.stock_on_hand ?? 0,
     is_active: product?.is_active ?? true,
+    // The Extra section. Everything but the bottle cleansers is made in
+    // China (owner, 2026-12-25), so a new product starts there.
+    supplier: product?.supplier ?? "",
+    country_of_origin: product ? (product.country_of_origin ?? "") : t("products.countryOfOriginDefault"),
+    carton_qty: product?.carton_qty != null ? String(product.carton_qty) : "",
+    carton_cbm: product?.carton_cbm != null ? String(product.carton_cbm) : "",
+    carton_weight_kg: product?.carton_weight_kg != null ? String(product.carton_weight_kg) : "",
+    hs_code: product?.hs_code ?? "",
     // Blank string = "no override, keep computing it".
     vac_override: product?.vac_override != null ? String(product.vac_override) : "",
     vac_china_override: product?.vac_china_override != null ? String(product.vac_china_override) : "",
@@ -1046,6 +1056,7 @@ function ProductEditor({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [brands, setBrands] = useState<string[]>([]);
+  const [suppliers, setSuppliers] = useState<string[]>([]);
   // VAC / VAC (China) / stock arrival + holding days are computed from
   // purchase history (purchases.landing_cost / china_cost / grn_date) and
   // stock ÷ avg monthly sold. `insight` is that computed baseline — it's
@@ -1105,6 +1116,14 @@ function ProductEditor({
     reloadCombo();
   }, [reloadCombo]);
 
+  // Again after stock is received, so the new GRN shows.
+  const loadInsight = useCallback(() => {
+    if (!product) return;
+    fetchProductInsights(supabaseBrowser(), [product.id], rangeInstants(presetToRange(90)))
+      .then((m) => setInsight(m.get(product.id) ?? null))
+      .catch(() => {});
+  }, [product]);
+
   useEffect(() => {
     const supabase = supabaseBrowser();
     fetchProducts(supabase, {})
@@ -1112,17 +1131,18 @@ function ProductEditor({
         setCatalogue(all);
         setCategories([...new Set(all.map((p) => p.category).filter(Boolean) as string[])].sort());
         setBrands([...new Set(all.map((p) => p.brand).filter(Boolean) as string[])].sort());
+        setSuppliers([...new Set(all.map((p) => p.supplier).filter(Boolean) as string[])].sort());
       })
       .catch(() => {});
     if (product) {
-      fetchProductInsights(supabase, [product.id], rangeInstants(presetToRange(90))).then((m) => setInsight(m.get(product.id) ?? null));
+      loadInsight();
       if (product.stock_group_id) {
         fetchProducts(supabase, { stockGroupId: product.stock_group_id, activeOnly: false })
           .then((group) => setMembers(group.filter((p) => p.id !== product.id)))
           .catch(() => {});
       }
     }
-  }, [product]);
+  }, [product, loadInsight]);
 
   // Candidates to put under this stock: anything in the catalogue that is
   // not this product and not already on the shelf. Capped so the sheet
@@ -1324,6 +1344,19 @@ function ProductEditor({
     insight ?? undefined
   ).shd;
 
+  // The GRNs behind the stock and the date in the form, as they stand now. Not
+  // for a combo: its stock is its parts'.
+  const grn =
+    product && insight && comboReady && !isCombo
+      ? resolveProductFigures(
+          { stock_on_hand: Number(form.stock_on_hand), stock_arrival_date: form.stock_arrival_date || null },
+          insight
+        ).grn
+      : null;
+  const beforeGrns = grn && grn.batches.some((b) => b.received != null)
+    ? (grn.batches.find((b) => b.received == null)?.left ?? 0)
+    : 0;
+
   function choosePhoto(file: File) {
     setPhoto(file);
     setPhotoPreview(URL.createObjectURL(file));
@@ -1354,6 +1387,12 @@ function ProductEditor({
         vac_china_override: num(form.vac_china_override),
         stock_arrival_date: form.stock_arrival_date || null,
         stock_holding_days_override: num(form.stock_holding_days_override),
+        supplier: form.supplier.trim() || null,
+        country_of_origin: form.country_of_origin.trim() || null,
+        carton_qty: num(form.carton_qty),
+        carton_cbm: num(form.carton_cbm),
+        carton_weight_kg: num(form.carton_weight_kg),
+        hs_code: form.hs_code.trim() || null,
       };
       const result = product
         ? await updateProduct(supabase, product.id, payload, { confirmNoCost })
@@ -1362,6 +1401,7 @@ function ProductEditor({
         toast.error(t("products.overridesDropped"));
       }
       if (result?.brandDropped) toast.error(t("products.brandDropped"));
+      if (result?.extrasDropped) toast.error(t("products.extrasDropped"));
 
       if (photo) {
         const body = new FormData();
@@ -1676,6 +1716,7 @@ function ProductEditor({
             cost={product.cost}
             onReceived={(stock, cost) => {
               setForm((f) => ({ ...f, stock_on_hand: stock, cost }));
+              loadInsight();
               onLinksChanged();
             }}
           />
@@ -1818,25 +1859,21 @@ function ProductEditor({
             derived={insight?.vac != null ? formatAed(insight.vac) : null}
             onChange={(v) => setForm({ ...form, vac_override: v })}
           />
-          <OverrideField
-            label={t("products.vacChinaParen")}
-            suffix="¥"
-            value={form.vac_china_override}
-            derived={insight?.vacChina != null ? `¥${insight.vacChina.toFixed(2)}` : null}
-            onChange={(v) => setForm({ ...form, vac_china_override: v })}
-          />
           <div>
             <Label>{t("products.stockArrivalDate")}</Label>
             <TextInput
               type="date"
+              aria-label={t("products.stockArrivalDate")}
               value={form.stock_arrival_date}
               onChange={(e) => setForm({ ...form, stock_arrival_date: e.target.value })}
             />
             <p className="text-caption text-secondary mt-1">
-              {form.stock_arrival_date
-                ? t("products.daysAgo", {
-                    days: Math.max(0, Math.floor((Date.now() - new Date(form.stock_arrival_date).getTime()) / 86_400_000)),
-                  })
+              {beforeGrns > 0
+                ? t("products.grnDateBefore", { n: beforeGrns })
+                : form.stock_arrival_date
+                ? t("products.daysAgo", { days: calendarDaysSince(form.stock_arrival_date) })
+                : grn?.averageDays != null
+                ? t("products.computedAverageGrnDays", { days: grn.averageDays })
                 : insight?.sad != null
                   ? t("products.computedDaysSinceGrn", { days: insight.sad })
                   : t("products.noPurchaseHistory")}
@@ -1849,7 +1886,98 @@ function ProductEditor({
             onChange={(v) => setForm({ ...form, stock_holding_days_override: v })}
           />
         </div>
+        {grn && <GrnTable grn={grn} />}
       </div>
+
+      {/* Extra — closed until opened. RMB cost is the figure that was called
+          VAC (China) in Additional Details (owner, 2026-12-25). */}
+      <ExtraSection>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label>{t("products.supplier")}</Label>
+            <TextInput
+              list="product-suppliers"
+              placeholder={t("products.supplierPlaceholder")}
+              aria-label={t("products.supplier")}
+              value={form.supplier}
+              onChange={(e) => setForm({ ...form, supplier: e.target.value })}
+            />
+            <datalist id="product-suppliers">
+              {suppliers.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </div>
+          <div>
+            <Label>{t("products.countryOfOrigin")}</Label>
+            <TextInput
+              list="product-countries"
+              aria-label={t("products.countryOfOrigin")}
+              value={form.country_of_origin}
+              onChange={(e) => setForm({ ...form, country_of_origin: e.target.value })}
+            />
+            <datalist id="product-countries">
+              <option value={t("products.countryOfOriginDefault")} />
+              <option value={t("products.countryOfOriginUae")} />
+            </datalist>
+          </div>
+          <OverrideField
+            label={t("products.vacChinaParen")}
+            suffix="¥"
+            value={form.vac_china_override}
+            derived={insight?.vacChina != null ? `¥${insight.vacChina.toFixed(2)}` : null}
+            onChange={(v) => setForm({ ...form, vac_china_override: v })}
+          />
+          <div>
+            <Label>{t("products.cartonQty")}</Label>
+            <TextInput
+              type="number"
+              min="1"
+              step="1"
+              inputMode="numeric"
+              className="tabular-nums"
+              aria-label={t("products.cartonQty")}
+              value={form.carton_qty}
+              onChange={(e) => setForm({ ...form, carton_qty: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>{t("products.cartonCbm")}</Label>
+            <TextInput
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              className="tabular-nums"
+              aria-label={t("products.cartonCbm")}
+              value={form.carton_cbm}
+              onChange={(e) => setForm({ ...form, carton_cbm: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>{t("products.cartonWeight")}</Label>
+            <TextInput
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              className="tabular-nums"
+              aria-label={t("products.cartonWeight")}
+              value={form.carton_weight_kg}
+              onChange={(e) => setForm({ ...form, carton_weight_kg: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>{t("products.hsCode")}</Label>
+            <TextInput
+              className="tabular-nums"
+              aria-label={t("products.hsCode")}
+              value={form.hs_code}
+              onChange={(e) => setForm({ ...form, hs_code: e.target.value })}
+            />
+          </div>
+        </div>
+      </ExtraSection>
 
       <label className="flex items-center justify-end gap-2 mt-5 text-subhead">
         <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
@@ -2113,10 +2241,6 @@ function ProductDetailSheet({
                       value={f.vac != null ? formatAed(f.vac) : t("common.notSet")}
                     />
                     <ReadOnlyField
-                      label={`${t("products.vacChinaParen")}${mark(f.overridden.vacChina)}`}
-                      value={f.vacChina != null ? `¥${f.vacChina.toFixed(2)}` : t("common.notSet")}
-                    />
-                    <ReadOnlyField
                       label={`${t("products.stockArrivalDays")}${mark(f.overridden.sad)}`}
                       value={f.sad != null ? String(f.sad) : t("common.notSet")}
                     />
@@ -2128,7 +2252,30 @@ function ProductDetailSheet({
                 );
               })()}
             </div>
+            {insight && combo.parts.length === 0 && <GrnTable grn={resolveProductFigures(product, insight).grn} />}
           </div>
+        )}
+
+        {isManager && (
+          <ExtraSection>
+            <div className="grid grid-cols-2 gap-3">
+              <ReadOnlyField label={t("products.supplier")} value={product.supplier ?? t("common.notSet")} />
+              <ReadOnlyField label={t("products.countryOfOrigin")} value={product.country_of_origin ?? t("common.notSet")} />
+              {(() => {
+                const f = resolveProductFigures(product, insight ?? undefined);
+                return (
+                  <ReadOnlyField
+                    label={`${t("products.vacChinaParen")}${f.overridden.vacChina ? t("products.enteredSuffix") : ""}`}
+                    value={f.vacChina != null ? `¥${f.vacChina.toFixed(2)}` : t("common.notSet")}
+                  />
+                );
+              })()}
+              <ReadOnlyField label={t("products.cartonQty")} value={String(product.carton_qty ?? t("common.notSet"))} />
+              <ReadOnlyField label={t("products.cartonCbm")} value={String(product.carton_cbm ?? t("common.notSet"))} />
+              <ReadOnlyField label={t("products.cartonWeight")} value={String(product.carton_weight_kg ?? t("common.notSet"))} />
+              <ReadOnlyField label={t("products.hsCode")} value={product.hs_code ?? t("common.notSet")} />
+            </div>
+          </ExtraSection>
         )}
 
         <div className="flex items-center justify-end gap-2 mt-5 text-subhead">

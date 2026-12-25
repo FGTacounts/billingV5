@@ -2,7 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Product } from "@/lib/types/db";
 import { BILLED_STATUSES } from "@/lib/billedStatuses";
 import { billingDateColumn } from "@/lib/billingDate";
+import { calendarDaysSince, grnStock, type GrnReceipt, type GrnStock } from "@/lib/grn";
 import { t } from "@/lib/i18n";
+import { fetchAllForIds } from "@/lib/paging";
 
 // Routed through /api/products (service-role) rather than a direct client
 // query — there's no products_safe view anymore (removed from the live
@@ -37,7 +39,11 @@ export async function createProduct(
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? t("products.createFailed"));
-  return { overridesDropped: Boolean(data.overridesDropped), brandDropped: Boolean(data.brandDropped) };
+  return {
+    overridesDropped: Boolean(data.overridesDropped),
+    brandDropped: Boolean(data.brandDropped),
+    extrasDropped: Boolean(data.extrasDropped),
+  };
 }
 
 export async function updateProduct(
@@ -54,7 +60,11 @@ export async function updateProduct(
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? t("products.updateFailed"));
-  return { overridesDropped: Boolean(data.overridesDropped), brandDropped: Boolean(data.brandDropped) };
+  return {
+    overridesDropped: Boolean(data.overridesDropped),
+    brandDropped: Boolean(data.brandDropped),
+    extrasDropped: Boolean(data.extrasDropped),
+  };
 }
 
 export interface StockGroupMember {
@@ -217,7 +227,8 @@ export async function fetchProductSummary(window: { from: Date; to: Date }): Pro
 export interface ProductInsight {
   vac: number | null; // landing cost, from the most recent purchase (GRN)
   vacChina: number | null; // china cost (¥), pre-landing, most recent purchase
-  sad: number | null; // days since that most recent GRN
+  sad: number | null; // days since that most recent GRN — used when no stock can be dated (lib/grn.ts)
+  receipts: GrnReceipt[]; // every GRN of this product's shelf
   avgMonthlySold: number; // avg units sold/month over the lookback window
   sold90d: number; // raw units sold in the lookback window (approved orders) — field name kept for the 90d default, actual window is whatever `days` was passed
   sale90d: number; // revenue in the lookback window (sum of unit_price * qty)
@@ -418,6 +429,48 @@ async function borrowLinkedVac(
   }
 }
 
+// Every GRN of each product's shelf: its own and those of the SKUs it shares
+// stock with, since they are one pile. For lib/grn.ts. Best effort, like the
+// VAC above: a failed read leaves the GRN list empty.
+async function shelfReceipts(supabase: SupabaseClient, ids: string[]): Promise<Map<string, GrnReceipt[]>> {
+  const out = new Map<string, GrnReceipt[]>();
+  try {
+    type Member = { id: string; stock_group_id: string | null };
+    const own = await fetchAllForIds<Member>(ids, (chunk, from, to) =>
+      supabase.from("products").select("id, stock_group_id").in("id", chunk)
+        .not("stock_group_id", "is", null).order("id").range(from, to) as never
+    ).catch(() => [] as Member[]);
+    const groups = [...new Set(own.map((r) => r.stock_group_id as string))];
+    const mates = groups.length === 0 ? [] : await fetchAllForIds<Member>(groups, (chunk, from, to) =>
+      supabase.from("products").select("id, stock_group_id").in("stock_group_id", chunk)
+        .order("id").range(from, to) as never
+    );
+    const groupOf = new Map(own.map((r) => [r.id, r.stock_group_id as string]));
+    const shelf = (id: string) => groupOf.get(id) ?? id;
+    const shelfOfMember = new Map(mates.map((r) => [r.id, r.stock_group_id as string]));
+
+    type Row = { id: string; product_id: string; qty: number; grn_date: string; received_at?: string | null };
+    const read = (cols: string) =>
+      fetchAllForIds<Row>([...new Set([...ids, ...mates.map((r) => r.id)])], (chunk, from, to) =>
+        supabase.from("purchases").select(cols).in("product_id", chunk).order("id").range(from, to) as never
+      );
+    // received_at is there once RUN-ME-58 is run.
+    const rows = await read("id, product_id, qty, grn_date, received_at").catch(() =>
+      read("id, product_id, qty, grn_date")
+    );
+    const byShelf = new Map<string, GrnReceipt[]>();
+    for (const r of rows) {
+      const key = shelfOfMember.get(r.product_id) ?? shelf(r.product_id);
+      const receipt = { date: r.grn_date, qty: Number(r.qty), inApp: r.received_at != null };
+      byShelf.set(key, [...(byShelf.get(key) ?? []), receipt]);
+    }
+    for (const id of ids) out.set(id, byShelf.get(shelf(id)) ?? []);
+  } catch {
+    // Left empty.
+  }
+  return out;
+}
+
 export async function fetchProductInsights(
   supabase: SupabaseClient,
   productIds: string[],
@@ -444,7 +497,10 @@ export async function fetchProductInsights(
 
   // Same billed orders and billing date as fetchSoldTotals, so the Sale/Sold
   // columns agree with the "Most sold" / "Highest value sold" sorts.
-  const orderIds = await billedOrderIds(supabase, window);
+  const [orderIds, receipts] = await Promise.all([
+    billedOrderIds(supabase, window),
+    shelfReceipts(supabase, productIds),
+  ]);
   const soldByProduct = new Map<string, number>();
   const revenueByProduct = new Map<string, number>();
   await addSoldLines(supabase, orderIds, productIds, soldByProduct, revenueByProduct);
@@ -459,6 +515,7 @@ export async function fetchProductInsights(
       vac: purchase?.landing ?? null,
       vacChina: purchase?.china ?? null,
       sad,
+      receipts: receipts.get(id) ?? [],
       avgMonthlySold: (soldByProduct.get(id) ?? 0) / months,
       sold90d: soldByProduct.get(id) ?? 0,
       sale90d: revenueByProduct.get(id) ?? 0,
@@ -519,15 +576,11 @@ export async function fetchLastSoldPrice(
 export interface ResolvedProductFigures {
   vac: number | null;
   vacChina: number | null;
-  sad: number | null; // days since stock arrived
+  sad: number | null; // days since stock arrived, averaged over the GRNs still on the shelf
   shd: number | null; // stock holding days
+  grn: GrnStock; // which GRNs the stock on the shelf came from, oldest first
   // Which of them the manager typed, for the "overridden" marker in the UI.
   overridden: { vac: boolean; vacChina: boolean; sad: boolean; shd: boolean };
-}
-
-function daysSince(isoDate: string): number {
-  const ms = Date.now() - new Date(isoDate).getTime();
-  return Math.max(0, Math.floor(ms / 86_400_000));
 }
 
 export function resolveProductFigures(
@@ -551,15 +604,21 @@ export function resolveProductFigures(
       ? (product.stock_on_hand / insight.avgMonthlySold) * 30
       : null;
 
+  // Every GRN on the shelf counts, by the pieces left of it (lib/grn.ts). With
+  // nothing dated on the shelf: the typed date, else the latest GRN, as before.
+  const grn = grnStock(product.stock_on_hand, insight?.receipts ?? [], arrival);
+  const typedStockLeft = grn.batches.some((b) => b.received == null && b.date != null);
+
   return {
     vac: vacOverride ?? insight?.vac ?? null,
     vacChina: vacChinaOverride ?? insight?.vacChina ?? null,
-    sad: arrival != null ? daysSince(arrival) : (insight?.sad ?? null),
+    sad: grn.averageDays ?? (arrival != null ? calendarDaysSince(arrival) : (insight?.sad ?? null)),
     shd: shdOverride ?? derivedShd,
+    grn,
     overridden: {
       vac: vacOverride != null,
       vacChina: vacChinaOverride != null,
-      sad: arrival != null,
+      sad: arrival != null && (typedStockLeft || grn.averageDays == null),
       shd: shdOverride != null,
     },
   };

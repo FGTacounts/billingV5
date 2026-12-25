@@ -193,6 +193,15 @@ export interface Product {
   // Optional because the column doesn't exist until
   // scratchpad/RUN-ME-57-product-brand.sql is run.
   brand?: string | null;
+  // The Extra section, managers only. Optional because the columns don't
+  // exist until scratchpad/RUN-ME-58-grn-dates-and-product-extras.sql is
+  // run. RMB cost, also in that section, is vac_china_override below.
+  supplier?: string | null;
+  country_of_origin?: string | null;
+  carton_qty?: number | null; // pieces
+  carton_cbm?: number | null; // m³ of one carton
+  carton_weight_kg?: number | null; // of one carton
+  hs_code?: string | null;
   // Manager-entered overrides for the four figures the app otherwise derives
   // from purchase/sales history (VAC, VAC China, stock arrival, stock
   // holding). null = "not set, keep computing it". Optional because the
@@ -200,7 +209,8 @@ export interface Product {
   // is run, and are never selected for non-Manager sessions.
   vac_override?: number | null;
   vac_china_override?: number | null;
-  stock_arrival_date?: string | null; // ISO date; displayed as days-since
+  // The GRN date of stock no recorded GRN covers (lib/grn.ts). ISO date.
+  stock_arrival_date?: string | null;
   stock_holding_days_override?: number | null;
   // Products with the same id are one physical stock sold under several
   // SKUs; the database keeps their stock_on_hand identical. null = own

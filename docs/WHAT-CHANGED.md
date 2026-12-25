@@ -1,5 +1,19 @@
 # What changed, and what you need to do
 
+## 2026-12-25 — GRN dates and the Extra section
+
+**Run `scratchpad/RUN-ME-58-grn-dates-and-product-extras.sql`** (Supabase →
+SQL Editor; check the address bar says isdeheipdfmwzmmnnidr). Every row of the
+result should say OK; the last row lists the SKUs marked as made in the UAE.
+Then deploy the web app and put the new app build on the devices.
+
+- Each arrival of stock keeps its own GRN date. A product shows every GRN, how
+  many pieces are left of it, and the sum behind Stock arrival days. The oldest
+  stock is counted as sold first.
+- Uploading with "Add to stock" records a GRN: the old stock keeps its date.
+- New Extra section on a product, closed until tapped: supplier, COO, RMB cost
+  (this was VAC China), ctn qty, CBM, weight, HS code. Managers only.
+
 ## 2026-11-30 — Past invoices loaded with their articles (2020 to 2026)
 
 **Run the files in `scratchpad/RUN-ME-52-past-invoices/`, in number

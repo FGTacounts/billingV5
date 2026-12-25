@@ -163,9 +163,15 @@ export async function GET(req: NextRequest) {
         // purchases; writing the worked-out figure here would pin it on the
         // next upload.
         VAC: p.vac_override ?? "",
-        "VAC China": p.vac_china_override ?? "",
-        "Stock Arrival Date": p.stock_arrival_date ?? "",
+        "GRN Date": p.stock_arrival_date ?? "",
         "Stock Holding Days": p.stock_holding_days_override ?? "",
+        Supplier: p.supplier ?? "",
+        COO: p.country_of_origin ?? "",
+        "RMB Cost": p.vac_china_override ?? "",
+        "Ctn Qty": p.carton_qty ?? "",
+        CBM: p.carton_cbm ?? "",
+        "Weight (kg)": p.carton_weight_kg ?? "",
+        "HS Code": p.hs_code ?? "",
         "Shared Stock": shared.join(", "),
         "Combo Of": (partsOf.get(p.id) ?? []).sort().join(", "),
       };

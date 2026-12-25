@@ -21,6 +21,10 @@ import {
 // the moment it is made, like shared stock, and shown before the database
 // answers; a refusal puts the figures back as they were.
 
+/** Hidden from the product editor (owner, 2026-12-25: "keep it hidden - might
+ *  need it later"). Set to true to bring it back; nothing else was removed. */
+export const SHOW_COUNTRY_STOCK: boolean = false;
+
 const SELECT =
   "w-full px-3.5 py-2.5 rounded-card border border-hairline bg-canvas text-subhead outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition";
 

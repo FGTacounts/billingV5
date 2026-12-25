@@ -6699,3 +6699,15 @@ app's product export.
   "yes" (the Active value, typed one column over) are corrected. GENERIC and
   GENERAL are kept as written. Running it after the first version adds only the
   brands — checked on PGlite.
+
+## 2026-12-25 — "Stock in other countries" hidden from the product editor
+
+The overseas warehouses section is no longer shown when a product is opened,
+on the web and in the iPhone/Mac app — Owner: "remove the multiple warehouse
+section from the products (don't delete it, just keep it hidden - might need
+it later)". To bring it back, set `SHOW_COUNTRY_STOCK` to true in
+components/products/CountryStock.tsx and `CountryStockSection.isShown` to true
+in the app's Billing/CountryStock.swift. The figures, the API and the
+database are untouched, and so are "Stock from" on orders and the overseas
+count in the products list — Rejected: deleting the code; hiding overseas
+stock on orders too (not asked for, and existing overseas orders need it).

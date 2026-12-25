@@ -23,7 +23,7 @@ import type { AppUser } from "@/lib/types/db";
 import NewOrderSheet from "@/components/orders/NewOrderSheet";
 import DrivePhotoBrowser from "./DrivePhotoBrowser";
 import ProductsSummary from "./ProductsSummary";
-import CountryStock from "./CountryStock";
+import CountryStock, { SHOW_COUNTRY_STOCK } from "./CountryStock";
 import { calendarDaysSince } from "@/lib/grn";
 import { ExtraSection, GrnTable } from "@/components/products/ProductExtras";
 import ReceiveStock from "./ReceiveStock";
@@ -1726,7 +1726,7 @@ function ProductEditor({
             and not for a combo: combos sell from the UAE only. A move into
             or out of the UAE changes Stock on hand at once, so the form
             takes the new figure and Save does not write the old one back. */}
-        {product && comboReady && !isCombo && (
+        {SHOW_COUNTRY_STOCK && product && comboReady && !isCombo && (
           <CountryStock
             productId={product.id}
             onUaeChanged={(uae) => setForm((f) => ({ ...f, stock_on_hand: uae ?? f.stock_on_hand }))}
